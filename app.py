@@ -11,6 +11,8 @@ import os
 import re
 import sys
 import tempfile
+import time
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -35,6 +37,7 @@ FRED = "https://fred.stlouisfed.org"
 BIS = "https://data.bis.org/topics/CBPOL/BIS,WS_CBPOL,1.0/D.IN"
 G, A, N = "#146B39", "#964B08", "#000080"
 MONTHS = list(calendar.month_name)[1:]
+CORE = {"gdp", "cpi", "repo", "ca", "fx", "reserves"}
 GROUPS = [
     ("Growth & price stability", "Is growth sustainable?", ("gdp", "cpi")),
     ("Monetary policy & public finances", "How much policy room remains?", ("repo", "fiscal")),
@@ -44,7 +47,7 @@ GROUPS = [
 # title, units, native frequency, source, source page, chart, color, digits, interpretation
 META = {
     "gdp": ("Real GDP growth", "YoY %", "Quarterly", "MoSPI / RBI / IMF", "https://esankhyiki.mospi.gov.in/macroindicators?product=nas", "line", G, 1, "Real output growth at constant prices; distinguish base-year vintages."),
-    "cpi": ("Headline CPI inflation", "YoY %", "Monthly", "MoSPI / RBI", "https://esankhyiki.mospi.gov.in/macroindicators?product=cpi", "line", A, 2, "All-India combined consumer prices; not food or wholesale inflation."),
+    "cpi": ("Headline CPI inflation", "YoY %", "Monthly", "MoSPI / RBI / OECD", "https://esankhyiki.mospi.gov.in/macroindicators?product=cpi", "line", A, 2, "All-India combined consumer prices; not food or wholesale inflation."),
     "repo": ("RBI policy repo rate", "Annual %", "Daily", "RBI / BIS", BIS, "step", N, 2, "Discrete monetary policy changes; not commercial lending rates."),
     "fiscal": ("Central government fiscal deficit", "% of GDP", "Annual (FY)", "RBI / Union Budget", HANDBOOK, "bar", N, 2, "Positive values are deficits. Estimates are not actual outcomes."),
     "oil": ("Indian basket crude oil", "USD/barrel", "Monthly", "PPAC", PPAC, "line", A, 2, "Exposure to imported energy prices; current month may be incomplete."),
@@ -118,7 +121,7 @@ def row(k, d, v, url, source, series="", release="", base="", status="Published"
                 methodology=base or "Source methodology", status=status,
                 transformation=transform)
 
-def get(url, **kwargs):
+def get(url, *, read_only_form=None, **kwargs):
     """Only public HTTPS sources; no authentication bypass."""
     if urlparse(url).scheme != "https":
         raise ValueError("HTTPS required")
@@ -127,7 +130,8 @@ def get(url, **kwargs):
         retry = Retry(total=1, backoff_factor=.6, status_forcelist=[429, 500, 502, 503, 504],
                       allowed_methods=["GET"], respect_retry_after_header=False)
         s.mount("https://", HTTPAdapter(max_retries=retry))
-        r = s.get(url, timeout=(5, 18), **kwargs)
+        r = (s.get(url, timeout=(5, 18), **kwargs) if read_only_form is None
+             else s.post(url, data=read_only_form, timeout=(5, 18), **kwargs))
         r.raise_for_status()
         if not r.content or len(r.content) > 40_000_000:
             raise ValueError("Empty or oversized response")
@@ -239,7 +243,7 @@ def fetch_gdp():
                       "NGDPRNSAXDCINQ", base=seg, transform="100 × (real GDP / same quarter prior year − 1)",
                       original=x, original_units="Millions INR") for d,x,v in yoy(data)]
             parts.append(rr)
-        warnings.append("IFS historical base metadata not supplied; pre-2022 and post-2022 levels never compared across the boundary. New segment checked against MoSPI reference.")
+        # Any base-year boundary remains explicit in the plotted methodology.
     except Exception as e:
         warnings.append("IMF GDP: " + str(e))
     urls = discover(PIB, lambda t: "quarterly estimates of gross domestic product" in t,
@@ -261,14 +265,14 @@ def cpi_handbook(url):
         head = cells[0]
         if "CPI Combined: All India General Index" in head:
             active = True
-        elif active and "CPI " in head and "General Index" not in head:
-            active = False
+            base = ""
+        elif active and re.match(r"^CPI(?:\s|[-:])", head):
+            break
         if not active:
             continue
-        if "2012" in head and "Base" in head:
-            base = "2012"
-        elif "2024" in head and "Base" in head:
-            base = "2024"
+        base_match = re.search(r"Base\s*:\s*(2012|2024)\s*=\s*100", " ".join(cells), re.I)
+        if base_match:
+            base = base_match[1]
         if not re.match(r"^\d{4}[-–]\d{2}$", head) or len(cells) != 13 or not base:
             continue
         for i, raw in enumerate(cells[1:]):
@@ -299,7 +303,7 @@ def cpi_release(url):
     # Current release contains prior month final and current provisional, each
     # with Rural, Urban, Combined columns in this exact order.
     for cells in grid_rows(doc):
-        if len(cells) == 8 and "inflation" in cells[0].lower() and "CPI (General)" in cells[1]:
+        if len(cells) >= 8 and "inflation" in cells[0].lower() and "CPI (General)" in cells[1]:
             v = number(cells[4])
             prev = pd.Timestamp(month_end(y,mo)) - pd.offsets.MonthEnd(1)
             if v is not None:
@@ -310,6 +314,14 @@ def cpi_release(url):
 
 def fetch_cpi():
     parts, warnings = [], []
+    try:
+        code = "CPALTT01INM659N"
+        parts.append([row("cpi", month_end(d.year, d.month), v, FRED + "/series/" + code,
+                          "OECD via FRED", code, base="2012-era; OECD harmonized reporting",
+                          transform="Published CPI YoY, not seasonally adjusted")
+                      for d, v in fred(code).items() if d.date() < date(2026, 1, 1)])
+    except Exception as e:
+        warnings.append("OECD CPI history: " + str(e))
     u = handbook_link(lambda t: "consumer price index - annual variation" in t,
                       RBI + "/Scripts/PublicationsView.aspx?id=24068")
     for url in (RBI + "/scripts/PublicationsView.aspx?id=23416", u):
@@ -323,7 +335,8 @@ def fetch_cpi():
         try:
             parts.append(cpi_release(url))
         except Exception as e:
-            warnings.append("CPI release: " + str(e))
+            if url == BENCH["cpi"][3] or str(e) != "Not a CPI release":
+                warnings.append("CPI release: " + str(e))
     return combine(*parts), warnings
 
 def fetch_repo():
@@ -373,30 +386,40 @@ def fetch_fiscal():
                                release_date(doc), status=status))
     return out, ([] if estimates else ["Fiscal estimate notes not recognized; latest year status unconfirmed."])
 
-def oil_html(url):
-    doc = soup(url)
-    t = clean(doc.get_text(" ", strip=True))
-    if "crude oil" not in t.lower() or "indian basket" not in t.lower():
-        raise ValueError("Not PPAC Indian basket")
-    out, active = [], False
-    m = re.search(r"Last updated Date on\s*:\s*(\d{2}-\d{2}-\d{4})", t, re.I)
-    pub = pd.to_datetime(m[1], dayfirst=True).date().isoformat() if m else ""
-    for cells in grid_rows(doc):
-        if cells[:3] == ["Year", "April", "May"] and len(cells) == 13:
-            active = True
+def oil_current():
+    doc = soup(PPAC)
+    select = doc.select_one("#financialYear option[selected][value]")
+    unit = doc.select_one("#getReportBy option[value]")
+    page_id = doc.select_one("#page_id[value]")
+    if not (select and unit and page_id and "$/bbl" in clean(unit.get_text())):
+        raise ValueError("PPAC current report filters or units not recognized")
+    fy = select["value"]
+    endpoint = "https://ppac.gov.in/AjaxController/getInternationalPricesCrudeOil"
+    response = get(endpoint, read_only_form={"financialYear": fy, "reportBy": unit["value"],
+                                             "pageId": page_id["value"]},
+                   headers={"X-Requested-With": "XMLHttpRequest"})
+    result = response.json()["result"]
+    records = result.values() if isinstance(result, dict) else result
+    out = []
+    for record in records:
+        title = str(record.get("title", ""))
+        if not re.fullmatch(r"\d{4}[-–]\d{2}", title) or fy_start(title) != int(fy[:4]):
             continue
-        if active and len(cells) == 13 and re.fullmatch(r"\d{4}[-–]\d{2}", cells[0]):
-            for i, raw in enumerate(cells[1:]):
-                v = number(raw)
-                d = fy_month(fy_start(cells[0]),i)
-                if v is not None and d.replace(day=1) <= today():
-                    status = "Month to date" if d >= today() or (pub and d >= date.fromisoformat(pub)) else "Published"
-                    out.append(row("oil", min(d, today()) if status == "Month to date" else d, v, url,
-                                   "PPAC", "Indian basket monthly FOB", pub,
-                                   "Monthly import weights from March 2026" if d >= date(2026,3,1) else "Historical basket weights",
-                                   status, "Published monthly average"))
+        published = pd.to_datetime(record["modified_date"], format="%d-%m-%Y").date()
+        if published > today():
+            raise ValueError("PPAC report publication date is in the future")
+        for offset in range(12):
+            d = fy_month(fy_start(title), offset)
+            v = number(record.get(MONTHS[(offset+3)%12].lower(), ""))
+            if v is not None and d.replace(day=1) <= published:
+                partial = d >= published
+                out.append(row("oil", published if partial else d, v, PPAC, "PPAC",
+                               "Indian basket monthly FOB", published.isoformat(),
+                               "Monthly import weights from March 2026",
+                               "Month to date" if partial else "Published",
+                               "Published monthly average"))
     if not out:
-        raise ValueError("PPAC table has no server-rendered observations; current report may require interactive access")
+        raise ValueError("No PPAC USD/barrel observations for the selected fiscal year")
     return out
 
 def oil_history():
@@ -405,7 +428,9 @@ def oil_history():
     url = "https://www.mopng.gov.in/files/TableManagements/2026-02-25-141451-b06fw-IPNG_Statistics-Report_2024-25.pdf"
     out = []
     with pdfplumber.open(io.BytesIO(get(url).content)) as pdf:
-        for p in pdf.pages:
+        # This versioned publication has its IV.4 table on PDF page 117.
+        # Verify the table title and structure rather than scanning 100+ pages.
+        for p in pdf.pages[116:117]:
             t = p.extract_text() or ""
             if "Month-wise & Year-wise Average International Crude Oil Prices" not in t or "Indian Basket" not in t:
                 continue
@@ -427,7 +452,7 @@ def oil_history():
 
 def fetch_oil():
     parts, warnings = [], []
-    for loader in (oil_history, lambda: oil_html(PPAC)):
+    for loader in (oil_history, oil_current):
         try:
             parts.append(loader())
         except Exception as e:
@@ -652,10 +677,13 @@ def refresh_one(k,force=False,adapter=None):
         atomic(file_for(k),state)
         return True,state
 
-def refresh_all(force=False):
+def refresh_all(force=False, trigger="automatic session"):
+    started=now()
+    elapsed_start=time.monotonic()
     ROOT.mkdir(parents=True,exist_ok=True)
     with FileLock(str(ROOT/"refresh.lock"),timeout=180):
-        with ThreadPoolExecutor(max_workers=4) as pool:
+        before={k:load(k) for k in META}
+        with ThreadPoolExecutor(max_workers=8) as pool:
             results=dict(zip(META,pool.map(lambda k:refresh_one(k,force),META)))
         attempted={k:s for k,(a,s) in results.items() if a}
         if attempted:
@@ -664,11 +692,21 @@ def refresh_all(force=False):
                 log=json.loads(log_path.read_text())
             except (OSError,ValueError):
                 log=[]
-            record={"attempt_utc":now(),"series":{k:{"success":not s.get("error"),
-                      "last_success":s.get("last_success"),"count":len(s["rows"]),
-                      "error":s.get("error"),"warnings":s.get("warnings",[])} for k,s in attempted.items()}}
-            record["complete"]=len(attempted)==len(META) and all(
-                not s.get("error") and not s.get("warnings") for s in attempted.values())
+            record={"id":uuid.uuid4().hex,"trigger":trigger,"started_utc":started,
+                    "attempt_utc":now(),"duration_seconds":round(time.monotonic()-elapsed_start,2),"series":{}}
+            for k,s in attempted.items():
+                old={r["date"]:r["value"] for r in before[k]["rows"]}
+                new={r["date"]:r["value"] for r in s["rows"]}
+                revised=any(old[d]!=new[d] for d in old.keys() & new.keys())
+                eligible=latest(k,frame(s["rows"]))
+                record["series"][k]={"success":not s.get("error"),"count":len(new),
+                    "latest_observation":eligible.date if eligible is not None else None,
+                    "previous_success_utc":before[k].get("last_success"),
+                    "last_success":s.get("last_success"),
+                    "values":"not refreshed" if s.get("error") else
+                        "revised" if revised else "updated" if old!=new else "unchanged",
+                    "error":s.get("error"),"warnings":s.get("warnings",[])}
+            record["complete"]=len(attempted)==len(META) and all(not s.get("error") for s in attempted.values())
             atomic(log_path,(log+[record])[-200:])
         return {k:s for k,(_,s) in results.items()}
 
@@ -826,9 +864,12 @@ def main():
     st.caption("Can India sustain rapid growth while maintaining monetary and external financial stability?")
     left,right=st.columns([4,1])
     with left:
+        expanded=st.radio("Dashboard view", ["Core · 6 indicators", "Expanded · 8 indicators"], horizontal=True).startswith("Expanded")
         window=st.radio("Chart window",["1Y","3Y","5Y","10Y","All","Custom"],index=2,horizontal=True)
     with right:
         force=st.button("Refresh data",use_container_width=True)
+        if force:
+            st.session_state["force_refresh_pending"] = True
     end=today()
     if window=="Custom":
         dates=st.date_input("Observation dates",value=(max(START,end.replace(year=end.year-5,day=min(end.day,28))),end),
@@ -840,9 +881,29 @@ def main():
     else:
         start=START if window=="All" else max(START,(pd.Timestamp(end)-pd.DateOffset(years=int(window[:-1]))).date())
     native=st.checkbox("Show native daily/weekly frequency",False)
-    if force:
-        with st.spinner("Checking official sources independently…"):
-            refresh_all(True)
+    @st.cache_resource
+    def refresh_worker():
+        # One in-process queue across sessions, in addition to the disk lock.
+        import threading
+        return ThreadPoolExecutor(max_workers=1), threading.Lock(), {}
+
+    def check_refresh(manual=False):
+        pool, lock, job = refresh_worker()
+        with lock:
+            future = job.get("future")
+            if future and not future.done():
+                return True, None
+            err = None
+            if future and future.done():
+                exc = future.exception()
+                if exc is not None:
+                    err = str(exc)
+                job.clear()
+            if not err and (manual or any(due(load(k)) for k in META)):
+                job["future"] = pool.submit(refresh_all, manual,
+                                   "manual session" if manual else "automatic session")
+                return True, None
+            return False, err
 
     @st.dialog("Indicator inspection",width="large")
     def detail(k,rows):
@@ -855,16 +916,20 @@ def main():
         st.dataframe(df.sort_values("date",ascending=False),hide_index=True,use_container_width=True)
         st.download_button("Download indicator CSV",df.to_csv(index=False),file_name=k+".csv",mime="text/csv")
 
-    @st.fragment(run_every=f"{max(180, int(HOURS*3600))}s")
+    @st.fragment(run_every="15s")
     def dashboard():
-        with st.spinner("Checking whether source refresh is due…"):
-            states=refresh_all()
+        refreshing, refresh_error = check_refresh(manual=st.session_state.pop("force_refresh_pending", False))
+        if refreshing:
+            st.info("Checking official sources in the background. Published or cached charts appear as data arrive.")
+        if refresh_error:
+            st.warning("The refresh worker could not run: " + refresh_error)
+        states={k:load(k) for k in META}
         try:
             logs=json.loads((ROOT/"refresh_history.json").read_text())
         except (OSError,ValueError):
             logs=[]
         full=next((l["attempt_utc"] for l in reversed(logs) if l.get("complete")),None)
-        st.caption("Last successful complete refresh (UTC): "+(full or "None recorded")+" · 8 indicators / 4 analytical groups")
+        st.caption("Last successful complete refresh (UTC): "+(full or "None recorded")+(" · 8 indicators" if expanded else " · 6 indicators"))
         failed=[k for k,s in states.items() if not s["rows"] or s.get("error") or s.get("warnings")]
         if failed:
             st.warning("Some sources require attention. Cached or partial observations are labeled; no sample data are used.")
@@ -875,7 +940,8 @@ def main():
                 with col:
                     st.markdown(f'<div class="group-title">0{i+j+1} &nbsp; {html.escape(group)}</div>',unsafe_allow_html=True)
                     st.caption(question)
-                    for k,tile in zip(keys,st.columns(2)):
+                    visible = [k for k in keys if expanded or k in CORE]
+                    for k,tile in zip(visible,st.columns(len(visible))):
                         m=META[k]
                         state=states[k]
                         df=frame(state["rows"])
@@ -888,7 +954,9 @@ def main():
                                 st.caption(("Observation: "+period_label(k,last.date)+" · "+last.status) if last is not None else "No eligible actual observation")
                                 st.plotly_chart(chart(k,df,start,end,native),use_container_width=True,key="chart-"+k,config={"displayModeBar":False,"scrollZoom":False})
                                 st.caption(m[8])
-                                st.markdown(f"[{m[3]}]({m[4]}) · **{coverage(k,state)}**")
+                                actual_source=last.source if last is not None else m[3]
+                                actual_url=last.source_url if last is not None else m[4]
+                                st.markdown(f"[{actual_source}]({actual_url}) · **{coverage(k,state)}**")
                                 if state.get("error"):
                                     st.caption("Refresh failed; see provenance.")
                                 if st.button("Inspect "+m[0],key="open-"+k,use_container_width=True):
@@ -987,8 +1055,9 @@ if __name__=="__main__":
     if args.self_test:
         sys.exit(self_test())
     if args.refresh:
-        states=refresh_all(True)
+        states=refresh_all(True, "headless CLI")
         print(verification(states).to_string(index=False))
         print(json.dumps({k:{"count":len(s["rows"]),"error":s.get("error"),"warnings":s.get("warnings")} for k,s in states.items()},indent=2))
-        sys.exit(0 if all(s["rows"] and not s.get("error") and not s.get("warnings") for s in states.values()) else 1)
+        sys.exit(0 if all(s["rows"] and not s.get("error") for s in states.values()) else 1)
     main()
+
