@@ -18,6 +18,7 @@ from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
+from html import escape
 from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin, urlsplit
@@ -79,137 +80,80 @@ def interval_setting(name: str, default: int, minimum: int) -> int:
 
 STYLE = """
 <style>
-:root {
-  --im-navy: #000080; --im-ink: #17243b; --im-muted: #526176;
-  --im-border: #d9e0e9; --im-paper: #fff; --im-bg: #f5f7fa;
+[data-testid="stAppViewContainer"] { background: #f4f6f9; color: #17243b; }
+[data-testid="stHeader"] { background: #f4f6f9; }
+[data-testid="stMainBlockContainer"] { max-width: 82rem; padding: 2.5rem 2.5rem 4rem; }
+[data-testid="stMarkdownContainer"] p { color: #17243b; overflow-wrap: anywhere; }
+[data-testid="stCaptionContainer"] { opacity: 1; }
+[data-testid="stCaptionContainer"] p { color: #526176; }
+[data-testid="stMarkdownContainer"] a, .im-table a { color: #252574; text-underline-offset: .17em; }
+.st-key-workspace :focus-visible { outline: 3px solid #000080 !important; outline-offset: 3px; }
+.st-key-workspace button { min-height: 2.75rem; white-space: normal; }
+.st-key-workspace button[kind="primary"] { background: #000080; border-color: #000080; color: white; }
+.st-key-workspace button[kind="primary"] p { color: white; }
+.st-key-workspace button:disabled { color: #526176; border-color: #aab6c5; }
+.st-key-workspace [data-testid="stMarkdownContainer"] h2 { font-size: 1.45rem; color: #17243b; padding-top: .38rem; }
+.st-key-workspace [data-testid="stMarkdownContainer"] h3 { font-size: 1.15rem; color: #17243b; padding: .14rem 0; }
+.im-brand { display: flex; align-items: center; gap: .66rem; font-size: .86rem; font-weight: 750;
+  color: #000080; letter-spacing: .08em; padding-bottom: .85rem; border-bottom: 1px solid #cdd6e3; }
+.im-brand-mark { display: grid; place-items: center; width: 1.85rem; height: 1.85rem; flex: 0 0 auto;
+  border: 1px solid #b6c3d5; border-radius: 50%; font-size: 1.1rem; letter-spacing: 0; background: white; }
+.im-intro { padding: .25rem 0; }
+.im-intro h1 { font-size: clamp(2rem, 4.5vw, 3.25rem); line-height: 1.08; color: #000080;
+  margin: .18rem 0 .6rem; padding: 0; letter-spacing: -.045em; overflow-wrap: anywhere; }
+.im-intro p { color: #526176; margin: 0; font-size: clamp(1rem, 2vw, 1.13rem); max-width: 58ch; }
+.im-kicker { color: #146b39; font-size: .78rem; font-weight: 750; text-transform: uppercase; letter-spacing: .09em; }
+.st-key-main-nav [role="radiogroup"] { gap: .38rem; flex-wrap: wrap; }
+.st-key-main-nav [role="radiogroup"] label { background: white; border: 1px solid #aab6c5; border-radius: .45rem;
+  padding: .32rem .72rem; min-height: 2.75rem; margin: 0; }
+.st-key-main-nav [role="radiogroup"] label:has(input:checked) { background: #ebedf9; border-color: #000080; }
+.st-key-workspace [role="radiogroup"] label:focus-within { outline: 2px solid #000080; outline-offset: 2px; }
+.st-key-main-nav [role="radiogroup"] label p { font-weight: 650; }
+.st-key-reading-toolbar [role="radiogroup"] { flex-wrap: wrap; }
+.st-key-reading-toolbar [role="radiogroup"] label { min-height: 2.65rem; }
+.st-key-reading-toolbar [data-testid="stVerticalBlockBorderWrapper"],
+.st-key-reading-toolbar [data-testid="stVerticalBlock"] { min-width: 0; }
+.st-key-reading-toolbar [data-testid="stHorizontalBlock"] { column-gap: 1.25rem; }
+[class*="st-key-card-grid-"] [data-testid="stHorizontalBlock"] { gap: 1rem; align-items: stretch; }
+[class*="st-key-card-grid-"] [data-testid="stColumn"] { min-width: 0; }
+:is(.st-key-overview, .st-key-learn) [class*="st-key-indicator-"] { border-color: #cdd6e3; background: white;
+  border-radius: .65rem; }
+.im-value { font-size: clamp(1.85rem, 4vw, 2.55rem); line-height: 1.05; font-weight: 760;
+  letter-spacing: -.04em; color: #17243b; margin: .1rem 0 .38rem; }
+.im-unit { display: inline-block; color: #526176; font-size: .89rem; font-weight: 550; letter-spacing: 0; }
+.im-value-empty { font-size: 1.06rem; letter-spacing: 0; }
+.im-meta, .im-status, .im-caveat, .im-footnote { color: #526176; font-size: .9rem; line-height: 1.45; }
+.im-meta strong, .im-status strong { color: #17243b; }
+.im-minor { margin-top: .45rem; }
+.im-legend { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .8rem; color: #17243b;
+  font-size: .88rem; line-height: 1.35; }
+.im-legend-item { display: inline-flex; align-items: center; gap: .35rem; }
+.im-key { width: .95rem; height: .18rem; flex: 0 0 auto; background: var(--swatch); }
+.im-key.box { height: .66rem; border: 1px solid var(--swatch); }
+.im-key.hatch { background: repeating-linear-gradient(135deg, #f1d4ac 0 3px, var(--swatch) 3px 4px); }
+.im-key.dots { background: radial-gradient(white .075rem, var(--swatch) .08rem) 0 0 / .26rem .26rem; }
+.im-key.diamond { width: .55rem; height: .55rem; margin: 0 .18rem; transform: rotate(45deg);
+  background: white; border: 2px solid var(--swatch); }
+.im-key.dotted { border-top: 2px dotted var(--swatch); background: none; height: 0; }
+.im-key.ring { width: .62rem; height: .62rem; margin: 0 .13rem; border-radius: 50%;
+  background: white; border: 2px solid var(--swatch); }
+.im-caveat { margin-top: .34rem; }
+.im-emphasis { color: #773c07; font-weight: 650; }
+.im-table-scroll { display: block; max-width: 100%; overflow-x: auto; }
+.im-table { border-collapse: collapse; color: #17243b; width: 100%; font-size: .9rem; background: #fff; }
+.im-table caption { text-align: left; color: #526176; padding: 0 0 .35rem; }
+.im-table :is(td, th) { padding: .54rem .65rem; border-bottom: 1px solid #cdd6e3; vertical-align: top; text-align: left; }
+.im-table th { background: #edf1f7; color: #17243b; }
+@media (max-width: 900px) {
+  [data-testid="stMainBlockContainer"] { padding-right: 1.6rem; padding-left: 1.6rem; }
 }
-[data-testid="stAppViewContainer"] {
-  background: var(--im-bg); color: var(--im-ink);
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-variant-numeric: tabular-nums;
+@media (max-width: 660px) {
+  [data-testid="stMainBlockContainer"] { padding: 2.4rem .92rem 2rem; }
+  :is([class*="st-key-card-grid-"], .st-key-reading-toolbar) [data-testid="stHorizontalBlock"] { flex-direction: column; }
+  :is([class*="st-key-card-grid-"], .st-key-reading-toolbar) [data-testid="stColumn"] { width: 100% !important; flex: 1 1 auto !important; }
 }
-[data-testid="stAppViewContainer"] .block-container {
-  max-width: 1600px; padding: 0 26px 1.2rem;
-}
-[data-testid="stHeader"] { background: transparent; height: 0; }
-[data-testid="stToolbar"] { display: none; }
-.st-key-dashboard, .st-key-overview, .st-key-controls {
-  --gap: .40rem;
-}
-.st-key-dashboard[data-testid="stVerticalBlock"],
-.st-key-dashboard [data-testid="stVerticalBlock"] { gap: var(--gap, .40rem); }
-.im-header {
-  margin: 0 -26px; padding: 10px 26px 9px;
-  display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  background: linear-gradient(90deg,#ff9933 33.33%,#fff 33.33%,#fff 66.66%,#138808 66.66%)
-    top / 100% 4px no-repeat, #fff;
-  border-bottom: 1px solid var(--im-border);
-}
-.im-brand { display: flex; gap: 10px; align-items: center; }
-.im-wheel {
-  display: grid; place-items: center; width: 32px; height: 32px;
-  flex: 0 0 32px; border: 1px solid #cbd4e3; border-radius: 50%;
-  color: var(--im-navy);
-}
-.im-wheel::before {
-  content: ""; display: block; width: 21px; height: 21px; border-radius: 50%;
-  border: 1px solid var(--im-navy);
-  background: radial-gradient(circle, #000080 0 2px, transparent 3px),
-              repeating-conic-gradient(from 0deg, #000080 0 2deg, transparent 2deg 15deg);
-}
-.im-name { color: var(--im-navy); font-size: 14px; font-weight: 760; letter-spacing: .06em; }
-.im-kicker, .im-status, .im-group small { color: var(--im-muted); font-size: 11px; }
-.im-kicker { text-transform: uppercase; letter-spacing: .06em; }
-.im-header-right { display: flex; align-items: center; gap: 18px; font-size: 11px; }
-.im-header-right strong { color: var(--im-ink); }
-.im-header-right a, .im-foot a { color: #243b78; font-weight: 650; }
-.im-intro { padding-top: 8px; }
-.im-intro .im-kicker { color: #146b39; font-weight: 750; }
-.im-intro h1 { margin: 2px 0; padding: 0; color: var(--im-navy); font-size: 31px; line-height: 1.14; letter-spacing: -.035em; }
-.im-intro p { margin: 3px 0 0; color: var(--im-muted); font-size: 14px; }
-.im-strip {
-  background: #fff; border: 1px solid var(--im-border); border-left: 3px solid #146b39;
-  border-radius: 5px; padding: 4px 9px; display: flex; align-items: center;
-  justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; font-size: 11px; color: var(--im-muted);
-}
-.im-strip strong { color: var(--im-ink); }
-.im-strip.demo { background: #fff8ef; border-left-color: #ff9933; }
-.im-group { display:flex; align-items:baseline; flex-wrap:wrap; gap: 2px 8px; font-weight: 680; font-size: 13px; padding: 2px 0 0; color: var(--im-ink); }
-.im-group small { font-weight: 400; }
-.im-group { height: 1.25rem; flex-wrap: nowrap; position: relative; z-index: 1; white-space: nowrap; }
-.im-group.im-pair { width: calc(200% + 10px); justify-content: space-between; }
-.im-group.im-companion { visibility: hidden; }
-.st-key-rowone > [data-testid="stVerticalBlock"] > [data-testid="stHorizontalBlock"],
-.st-key-rowtwo > [data-testid="stVerticalBlock"] > [data-testid="stHorizontalBlock"],
-.st-key-rowone > [data-testid="stHorizontalBlock"], .st-key-rowtwo > [data-testid="stHorizontalBlock"] {
-  display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column;
-  gap: 10px;
-}
-.st-key-overview [data-testid="stColumn"] { width: auto; min-width: 0; }
-.st-key-overview [class*="st-key-card-"] {
-  background: var(--im-paper); border: 1px solid var(--im-border); border-radius: 8px;
-  padding: 7px 10px 4px; box-shadow: 0 1px 1px #17243b06;
-}
-.st-key-overview [class*="st-key-card-"][data-testid="stVerticalBlock"],
-.st-key-overview [class*="st-key-card-"] [data-testid="stVerticalBlock"] { gap: .13rem; }
-.im-tile h3 { font-size: 14px; font-weight: 700; margin: 0 0 2px; padding: 0; color: var(--im-ink); }
-.im-tile .im-figure {
-  font-size: 28px; line-height: 1.1; font-weight: 740; color: var(--im-ink);
-  letter-spacing: -.035em; margin-top: 4px;
-}
-.im-tile .im-figure.im-empty { font-size: 19px; }
-.im-meta, .im-foot, .im-note { color: var(--im-muted); font-size: 11.5px; line-height: 1.35; }
-.im-meta { margin-top: 3px; }
-.im-note { min-height: 1.4em; }
-.im-foot {
-  border-top: 1px solid var(--im-border); padding: 4px 0 0;
-  display:flex; gap: 4px 8px; flex-wrap:wrap; justify-content: space-between;
-}
-.im-foot b { color: #414e62; font-weight: 640; }
-.im-foot .attention { color: #864302; }
-.im-tile [role="status"] { margin-left: 5px; color: var(--im-muted); font-size: 11px; }
-.im-missing-window {
-  display: grid; place-items: center; text-align: center; height: 113px;
-  color: var(--im-muted); font-size: 12px; margin: 0;
-}
-.st-key-overview button { min-height: 1.45rem; padding: .05rem .4rem; }
-.st-key-overview button p { font-size: 11px; }
-.st-key-dashboard :is(button,a,input):focus-visible {
-  outline: 2px solid #283593; outline-offset: 2px;
-}
-.st-key-indicator-selector [data-testid="stCaptionContainer"] p {
-  color: var(--im-muted); font-size: .8125rem; line-height: 1.35;
-}
-@media (min-width: 1200px) {
-  .st-key-indicator-selector[data-testid="stVerticalBlock"] {
-    display: grid; grid-template-columns: max-content minmax(0,1fr);
-    align-items: end; column-gap: .85rem;
-  }
-}
-@media (max-width: 1020px) {
-  .im-group { height: auto; min-height: 2.4rem; flex-wrap: wrap; white-space: normal; }
-  .im-group.im-pair { width: 100%; justify-content: flex-start; }
-  .im-group.im-companion { visibility: visible; }
-  .st-key-rowone [data-testid="stHorizontalBlock"], .st-key-rowtwo [data-testid="stHorizontalBlock"] {
-    display: grid;
-    grid-template-columns: repeat(2,minmax(0,1fr));
-    grid-auto-flow: row !important;
-  }
-}
-@media (max-width: 580px) {
-  [data-testid="stAppViewContainer"] .block-container { padding: 0 12px 1rem; }
-  .im-header { margin: 0 -12px; padding-left: 12px; padding-right: 12px; }
-  .im-header-right { display: block; text-align: right; }
-  .im-header-right a { display: none; }
-  .im-kicker { font-size: 9px; }
-  .im-intro h1 { font-size: 28px; }
-  .im-group { min-height: 1.5rem; }
-  .st-key-rowone [data-testid="stHorizontalBlock"], .st-key-rowtwo [data-testid="stHorizontalBlock"] {
-    display: grid; grid-template-columns: minmax(0,1fr);
-  }
-  .st-key-controls [data-testid="stHorizontalBlock"] {
-    display: grid; grid-template-columns: minmax(0,1fr); gap: .25rem;
-  }
+@media (max-width: 380px) {
+  .st-key-main-nav [role="radiogroup"] label { padding-left: .47rem; padding-right: .47rem; }
 }
 </style>
 """
@@ -271,7 +215,7 @@ INDICATORS = {
                      "Retail price pressure relative to the policy target.",
                      "All-India headline consumer prices for the combined rural and urban population.",
                      18, 12, (-15, 35)),
-    "repo": Indicator("RBI policy repo rate", "% per year", "Daily", "Month-end",
+    "repo": Indicator("RBI policy repo rate", "% per year", "Daily", "Effective dated settings",
                       "Reserve Bank of India", "RBI · BIS", BIS_PAGE, "BIS WS_CBPOL D.IN",
                       NAVY, "step", 2, "The policy rate and the cost of rupee funding.",
                       "Overnight policy repo rate under the RBI liquidity adjustment facility.",
@@ -292,7 +236,7 @@ INDICATORS = {
                      AMBER, "balance", 1, "Surpluses are positive and deficits are negative.",
                      "Goods, services, primary income and secondary income balances relative to quarterly GDP.",
                      100, 4, (-20, 20)),
-    "fx": Indicator("Nominal INR per USD", "INR/USD", "Daily", "Month-end",
+    "fx": Indicator("Nominal INR per USD", "INR/USD", "Daily", "Daily",
                     "Federal Reserve Board", "Federal Reserve · FRED",
                     "https://fred.stlouisfed.org/series/DEXINUS/", "H.10 / FRED DEXINUS",
                     NAVY, "line", 4, "Higher INR per USD means rupee depreciation.",
@@ -306,12 +250,103 @@ INDICATORS = {
                           17, 35, (0, 1800)),
 }
 
-GROUPS = (
-    ("Growth and price stability", "Is growth sustainable?", ("gdp", "cpi")),
-    ("Monetary policy and public finances", "How much policy flexibility remains?", ("repo", "fiscal")),
-    ("External economic pressures", "What drives external financing risk?", ("oil", "cab")),
-    ("Currency and financial resilience", "Can India absorb external shocks?", ("fx", "reserves")),
+@dataclass(frozen=True)
+class Guidance:
+    action: str
+    definition: str
+    chart_note: str
+    reading: str
+    importance: str
+    limitation: str
+
+
+GUIDANCE = {
+    "gdp": Guidance(
+        "Understand GDP growth", "How much the economy’s output changed from the same quarter a year earlier, after adjusting for prices.",
+        "Slower positive growth still means output expanded from the same quarter a year earlier.",
+        "Gross domestic product (GDP) measures production. A rate above zero means real output grew from the same quarter a year earlier. A lower positive rate means slower year-over-year expansion.",
+        "Sustained real growth can support jobs, household income and tax receipts.",
+        "The change between two year-over-year growth rates does not measure quarter-to-quarter output growth. A change in statistical base can alter coverage and weights."),
+    "cpi": Guidance(
+        "Explore inflation", "How fast the prices in India’s headline Consumer Price Index (CPI) rose or fell from the same month a year earlier.",
+        "Lower positive inflation still means prices rose from a year earlier.",
+        "The index tracks a weighted basket of consumer goods and services. If inflation falls from a positive rate to a smaller positive rate, the basket’s prices are still higher than a year earlier.",
+        "Inflation affects purchasing power and informs the Reserve Bank of India’s policy decisions.",
+        "The national basket can differ from an individual household’s spending. A lower rate does not by itself tell you whether prices fell from the previous month."),
+    "repo": Guidance(
+        "Understand the repo rate", "The annualized interest rate the Reserve Bank of India (RBI) sets for overnight borrowing against eligible securities.",
+        "Steps show effective changes. One percentage point equals 100 basis points.",
+        "A step begins on the first reported effective date of a changed rate. The rate is a policy setting. A higher setting tends to tighten financing conditions over time.",
+        "The policy rate helps guide borrowing costs for banks, businesses and households. The effect can take time.",
+        "The repo rate alone does not show the loan rate paid by any borrower. The plot stops at the last available dated setting in the selected window."),
+    "fiscal": Guidance(
+        "Explore the fiscal deficit", "The Union government’s gross borrowing requirement for the fiscal year as a share of gross domestic product (GDP).",
+        "Union government only. Fiscal years end in March. Hatching marks estimates.",
+        "A higher positive ratio means a wider central government deficit relative to the economy. Actuals and provisional accounts describe reported outcomes. Revised and budget estimates show official expectations.",
+        "The ratio helps assess government borrowing needs and room for fiscal policy.",
+        "This measure excludes state government finances. It does not show the stock of public debt or how borrowing was spent."),
+    "oil": Guidance(
+        "Explore India’s crude oil price", "The published average price in U.S. dollars per barrel for the basket of crude grades India imports.",
+        "Completed monthly averages. A diamond marks a published month-to-date average when present.",
+        "A higher full-month average means the basket cost more in dollars per barrel. Month-to-date averages cover fewer days and are shown separately.",
+        "More expensive imported crude can raise India’s import bill and domestic fuel costs. The rupee quote can also affect costs in local currency.",
+        "The basket price does not measure import volumes, retail fuel prices or tax changes. The basket’s component weights can change."),
+    "cab": Guidance(
+        "Understand the current account", "India’s balance of trade in goods and services, income, and transfers, as a share of quarterly gross domestic product (GDP).",
+        "The zero line marks balance. Above zero is a surplus. Below zero is a deficit.",
+        "A negative bar means payments abroad exceeded receipts on the current account. Goods, services, earnings on income and transfers such as remittances all contribute.",
+        "A deficit signals a net financing need for current transactions. Services exports and remittances can offset part of the merchandise deficit.",
+        "This figure does not show how the balance was financed or isolate the effects of oil imports. Preliminary releases can be revised."),
+    "fx": Guidance(
+        "Read the rupee exchange rate", "The number of Indian rupees (INR) needed to buy one U.S. dollar (USD).",
+        "Higher = weaker rupee against the dollar.",
+        "If the quote rises, buying a dollar takes more rupees, so the rupee has depreciated against the dollar. If it falls, the rupee has appreciated against the dollar.",
+        "The dollar quote matters for imports, exports and payments on dollar-denominated debt.",
+        "This is a nominal bilateral rate. It does not adjust for inflation or measure the rupee against a trade-weighted basket."),
+    "reserves": Guidance(
+        "Understand foreign exchange reserves", "India’s total official foreign exchange reserves in U.S. dollar billions, including foreign currency assets, gold, and reserve assets at the International Monetary Fund (IMF).",
+        "Changes include valuation effects as well as transactions.",
+        "A rise means the total is worth more in dollars on the reported date. The dollar value can change with exchange rates and gold prices.",
+        "Reserves provide external liquidity for foreign-currency payments and can help absorb market stress.",
+        "Changes in the total do not identify the amount of central bank intervention. Valuation changes and other transactions also affect the total."),
+}
+
+
+@dataclass(frozen=True)
+class Lesson:
+    title: str
+    keys: tuple[str, str]
+    question: str
+    explanation: str
+    check: str
+    options: tuple[str, ...]
+    answer: str
+    feedback: str
+
+
+LESSONS = (
+    Lesson("Growth and prices", ("gdp", "cpi"), "How can growth and inflation both slow while output and prices still rise?",
+           "Read the two rates against their own year-ago values. A lower positive GDP rate describes slower expansion. A lower positive inflation rate describes slower increases in prices. The chart periods and statistical bases can differ.",
+           "Hypothetical: Inflation falls from 6% to 4% year over year. What does the new rate say about prices?",
+           ("Prices are higher than a year earlier", "Prices are lower than a year earlier", "Prices are unchanged from a year earlier"),
+           "Prices are higher than a year earlier", "A 4% inflation rate puts the basket 4% above its year-ago level. The annual rate of increase has slowed."),
+    Lesson("Policy and public finances", ("repo", "fiscal"), "Which figures show a policy setting, an outcome, and an estimate?",
+           "The repo rate is an interest rate the Reserve Bank of India sets on a date. An actual deficit records the Union government’s annual outcome. An estimate shows an expected annual deficit.",
+           "A fiscal deficit bar is hatched. What can you conclude about the figure?",
+           ("It is an official estimate", "It is a final result", "It is the repo rate"),
+           "It is an official estimate", "Hatching identifies a budget or revised estimate. Actual outcomes are shown as solid bars, and provisional accounts have dots."),
+    Lesson("Energy and external balance", ("oil", "cab"), "How could dearer crude oil affect the current account?",
+           "Higher oil prices can raise the import bill if volumes and other factors hold steady. Compare the monthly oil chart with the quarterly balance. Services, remittances and other trade flows can also move the balance. Moving together does not establish causality.",
+           "If oil prices rise and the current account weakens, what can you infer from the two charts alone?",
+           ("Oil explains the entire change", "The movements can coexist and other flows may matter", "The current account measures only oil imports"),
+           "The movements can coexist and other flows may matter", "The current account includes goods, services, income and transfers. These charts have different reporting periods and cannot isolate oil’s contribution."),
+    Lesson("Rupee and reserves", ("fx", "reserves"), "What does a higher dollar quote say about the rupee, and what can reserves tell us?",
+           "The exchange rate counts rupees per dollar. A higher quote means a weaker rupee. Reserve changes can reflect transactions, gold prices and the dollar value of other currencies.",
+           "Hypothetical: The exchange-rate quote rises from 80 to 88 rupees per dollar. Did the rupee strengthen or weaken against the dollar?",
+           ("It strengthened", "It weakened", "It was unchanged"),
+           "It weakened", "One dollar now requires more rupees, so the rupee depreciated against the dollar."),
 )
+
 ESTIMATES = {"Budget estimate", "Revised estimate", "Estimate"}
 PARTIAL = {"Month to date"}
 
@@ -590,7 +625,7 @@ def fetch_fx(http: HTTP, previous: list[Observation]) -> Feed:
                 raise SourceError("Unexpected H.10 date or INR/USD quotation")
             points.append(observation(day, value, "INR/USD", document.url, "DEXINUS",
                                       "Published H.10 rupees per U.S. dollar"))
-    return Feed(points, "Federal Reserve Board H.10 via FRED CSV. Last dated daily observation per completed month.")
+    return Feed(points, "Federal Reserve Board H.10 via FRED CSV. Daily dated rupees per U.S. dollar.")
 
 
 def fetch_repo(http: HTTP, previous: list[Observation]) -> Feed:
@@ -612,7 +647,7 @@ def fetch_repo(http: HTTP, previous: list[Observation]) -> Feed:
                 raise SourceError(f"Unrecognized BIS observation status {status[:12]}")
             points.append(observation(date.fromisoformat(stamp), value, "% per year", document.url, "WS_CBPOL D.IN",
                                       "Published daily policy setting", status=labels[status]))
-    return Feed(points, "BIS SDMX CSV, RBI source. Latest dated daily setting in each completed month.")
+    return Feed(points, "BIS SDMX CSV, RBI source. Daily dated settings from the RBI.")
 
 
 def handbook_table(http: HTTP, pattern: str, index: str = HANDBOOK) -> tuple[Document, str]:
@@ -679,16 +714,6 @@ def fetch_fiscal(http: HTTP, previous: list[Observation]) -> Feed:
         points = fiscal_points(source_rows(primary), primary, release)
     return Feed(points, "RBI Handbook, Select Fiscal Indicators of the Central Government. "
                 "Published ratio and account status from the official table.")
-
-
-def latest_in_month(points: list[Observation], end: date) -> list[Observation]:
-    """Keep the last dated observation of each completed calendar month."""
-    latest = {}
-    for point in sorted(points, key=lambda point: point.date):
-        day = date.fromisoformat(point.date)
-        if day <= end and (day.year, day.month) < (today().year, today().month):
-            latest[day.year, day.month] = point
-    return list(latest.values())
 
 
 def yoy_from_levels(levels: list[Observation], months: int) -> list[Observation]:
@@ -1689,13 +1714,6 @@ def refresh(store: Store, trigger: str, interval: int, *, force: bool = False,
         return state, event
 
 
-def observation_rows(key: str, points: Iterable[Observation], display: str | None = None) -> list[dict]:
-    spec = INDICATORS[key]
-    return [{"indicator": key, "indicator_name": spec.title, "units": spec.units,
-             "native_frequency": spec.frequency, "display_frequency": display or spec.display,
-             "source_agency": spec.agency, **asdict(point)} for point in points]
-
-
 def csv_text(rows: list[dict]) -> str:
     return pd.DataFrame(rows).to_csv(index=False, lineterminator="\n")
 
@@ -1863,54 +1881,70 @@ def verify_observations(state: dict) -> list[dict]:
     return compare_references(state, refs)
 
 
-# Display windows, freshness, and chart generation
+# Shared analysis window and chart observations
 
-def latest_point(key: str, points: list[Observation]) -> Observation | None:
-    usable = [point for point in points if point.status not in ESTIMATES and date.fromisoformat(point.date) <= today()]
-    return max(usable, key=lambda point: point.date, default=None)
-
-
-def next_release(key: str, point: Observation) -> date:
-    day = date.fromisoformat(point.date)
-    if key in {"cpi", "oil"}:
-        year, month = divmod(day.year * 12 + day.month, 12)
-        day = month_end(year, month + 1)
-    elif key in {"gdp", "cab"}:
-        year, month = divmod(day.year * 12 + day.month + 2, 12)
-        day = month_end(year, month + 1)
-    return day + timedelta(days=INDICATORS[key].lag)
+WINDOWS = ("1Y", "3Y", "5Y", "10Y", "All", "Custom")
+ALL_KEYS = tuple(INDICATORS)
+CORE_KEYS = tuple(key for key in ALL_KEYS if key not in {"fiscal", "oil"})
+FISCAL_ACCOUNTS = {"Actual", "Provisional"}
+NO_COMPARISON = "A comparable change cannot be calculated for this selection."
+LEGACY_COLOR = "#596877"
+BASELINE = "#64748B"
 
 
-def freshness(key: str, source: dict, point: Observation | None, checks: list[dict]) -> str:
-    if point is None:
-        return "Data unavailable"
-    if source.get("error"):
-        return "Cached data"
-    if (today() > next_release(key, point)
-            or any(row["indicator"] == key and row["result"] == "Fail" for row in checks)
-            or any("review range" in note or "new methodology" in note for note in source.get("warnings", []))):
-        return "Verification required"
-    return "Updated" if source.get("outcome") in {"Updated", "Revised"} else "Awaiting next release"
+@dataclass(frozen=True)
+class Window:
+    start: date
+    end: date
+    as_of: date
+    selection: str = ""
+
+    def includes(self, day: date) -> bool:
+        return self.start <= day <= self.end
 
 
-def period_label(key: str, point: Observation) -> str:
-    day = date.fromisoformat(point.date)
-    if key in {"cab", "gdp"}:
-        first = calendar.month_abbr[day.month - 2]
-        return f"{first}–{day:%b %Y}"
-    if key == "fiscal":
-        return f"FY {day.year - 1}–{day.year % 100:02}"
-    if key == "oil" and point.status in PARTIAL:
-        return f"{day:%b %Y} to {day.day} {day:%b}"
-    if key in {"cpi", "oil"}:
-        return day.strftime("%b %Y")
+@dataclass(frozen=True)
+class Reading:
+    observation: Observation
+    period: str
+    day: date
+    partial: str = ""
+    role: str = ""
+
+    @property
+    def status(self) -> str:
+        return self.observation.status
+
+
+@dataclass(frozen=True)
+class Analysis:
+    key: str
+    window: Window
+    frequency: str
+    readings: list[Reading]
+    native: list[Reading]
+    headline: Reading | None
+    latest_estimate: Reading | None
+    carrying: tuple[Reading, ...]
+    methods: tuple[str, ...]
+
+
+def day_label(day: date) -> str:
     return f"{day:%b} {day.day}, {day:%Y}"
 
 
+def period_label(key: str, day: date) -> str:
+    if key in {"cab", "gdp"}:
+        return f"{calendar.month_abbr[day.month - 2]}–{day:%b %Y}"
+    if key == "fiscal":
+        return f"FY {day.year - 1}–{day.year % 100:02}"
+    if key in {"cpi", "oil"}:
+        return f"{day:%b %Y}"
+    return day_label(day)
+
+
 def formatted(key: str, value: float, *, exact: bool = False) -> str:
-    precision = INDICATORS[key].precision
-    if key == "fx" and not exact:
-        precision = 2
+    precision = INDICATORS[key].precision if key != "fx" or exact else 2
     number = f"{value:,.{precision}f}".replace("-", "−")
     if key == "fx":
         return "₹" + number
@@ -1921,383 +1955,1028 @@ def formatted(key: str, value: float, *, exact: bool = False) -> str:
     return number + "%"
 
 
-def window_points(key: str, points: list[Observation], start: date, end: date,
-                  *, native: bool = False) -> tuple[list[Observation], str]:
-    if not native and key in {"repo", "fx"}:
-        points = latest_in_month(points, end)
-        frequency = "Month-end"
-    elif not native and key == "reserves" and (end - start).days > 730:
-        points = latest_in_month(points, end)
-        frequency = "Month-end (weekly source)"
+def dashboard_range(preset: str, keys: tuple[str, ...], points: dict[str, list[Observation]],
+                    as_of: date, custom: tuple[date, date] | None = None) -> Window:
+    selection = f"{preset}-{len(keys)}"
+    if preset == "Custom" and custom:
+        return Window(*custom, as_of, f"{selection}-{custom[0]}-{custom[1]}")
+    if preset == "All":
+        dates = [date.fromisoformat(point.date) for key in keys for point in points[key]]
+        return Window(min(dates, default=min(as_of, HISTORY_START)), max(dates, default=as_of), as_of, selection)
+    year = as_of.year - int(preset[:-1])
+    start = date(year, as_of.month, min(as_of.day, calendar.monthrange(year, as_of.month)[1]))
+    return Window(start, as_of, as_of, selection)
+
+
+def latest_point(key: str, readings: Iterable[Reading]) -> Reading | None:
+    return max((reading for reading in readings if reading.status not in ESTIMATES
+                and (key != "fiscal" or reading.status in FISCAL_ACCOUNTS)),
+               key=lambda reading: reading.day, default=None)
+
+
+def native_reading(key: str, point: Observation) -> Reading:
+    day = date.fromisoformat(point.date)
+    partial = f"Month to date through {day_label(day)}" if point.status in PARTIAL else ""
+    return Reading(point, period_label(key, day), day, partial)
+
+
+MONTHLY_SAMPLE = "Monthly last available observation"
+REPO_STEPS = "Effective changes and dated settings"
+
+
+def monthly_readings(key: str, native: list[Reading], window: Window) -> list[Reading]:
+    latest = {(reading.day.year, reading.day.month): reading for reading in native}
+    samples = []
+    for (year, month), reading in latest.items():
+        first, last = date(year, month, 1), month_end(year, month)
+        partial = (window.start > first or min(window.end, window.as_of) < last
+                   or (last - reading.day).days >= (7 if key == "reserves" else 5))
+        cutoff = f"Partial month through {day_label(reading.day)}" if partial else ""
+        samples.append(replace(reading, period=f"{reading.day:%b %Y}", partial=cutoff,
+                               role="Last available observation"))
+    return samples
+
+
+def segment_repo(readings: list[Reading]) -> list[list[Reading]]:
+    segments: list[list[Reading]] = []
+    for reading in readings:
+        if not segments or (reading.day - segments[-1][-1].day).days > 7:
+            segments.append([])
+        segments[-1].append(reading)
+    return segments
+
+
+def repo_readings(native: list[Reading], window: Window) -> tuple[list[Reading], tuple[Reading, ...]]:
+    readings, carried = [], []
+    for segment in segment_repo([reading for reading in native if reading.status not in ESTIMATES]):
+        if segment[0].day > window.end or segment[-1].day < window.start:
+            continue
+        chosen = [reading for reading in segment if window.includes(reading.day)]
+        if segment[0].day < window.start and (not chosen or chosen[0].day > window.start):
+            earlier = [reading for reading in segment if reading.day < window.start]
+            setting = earlier[-1]
+            for prior in reversed(earlier):
+                if prior.observation.value != setting.observation.value:
+                    break
+                setting = prior
+            carried.append(replace(setting, day=window.start, period=day_label(window.start),
+                                   role="Carried-in setting"))
+            if not chosen and window.end > window.start:
+                carried.append(replace(carried[-1], day=window.end, period=day_label(window.end)))
+        endpoints = {reading.day for reading in chosen[:1] + chosen[-1:]}
+        previous = None
+        for reading in segment:
+            if reading.day > window.end:
+                break
+            changed = previous is not None and reading.observation.value != previous.observation.value
+            if window.includes(reading.day) and (changed or reading.day in endpoints):
+                role = "Effective change" if changed else "Dated setting"
+                readings.append(replace(reading, role=role))
+            previous = reading
+    return readings, tuple(carried)
+
+
+def window_points(key: str, points: list[Observation], window: Window) -> Analysis:
+    source = [native_reading(key, point) for point in sorted(points, key=lambda point: point.date)
+              if date.fromisoformat(point.date) <= window.as_of or point.status in ESTIMATES]
+    native = [reading for reading in source if window.includes(reading.day)]
+    frequency = INDICATORS[key].display
+    carrying: tuple[Reading, ...] = ()
+    if key == "repo":
+        readings, carrying = repo_readings(source, window)
+        frequency = REPO_STEPS
+    elif ((key == "fx" and (window.end - window.start).days > 92)
+          or (key == "reserves" and (window.end - window.start).days > 730)):
+        readings = monthly_readings(key, native, window)
+        frequency = MONTHLY_SAMPLE
     else:
-        frequency = INDICATORS[key].frequency if native else INDICATORS[key].display
-    return [p for p in points if start.isoformat() <= p.date <= end.isoformat()], frequency
+        readings = native
+        if key == "fx":
+            frequency = "Daily"
+    methods = tuple(dict.fromkeys(reading.observation.methodology for reading in source
+                                  if reading.observation.methodology))
+    estimate = next((reading for reading in reversed(readings) if reading.status in ESTIMATES), None)
+    return Analysis(key, window, frequency, readings, native, latest_point(key, readings), estimate, carrying, methods)
 
 
-def chart_segments(points: list[Observation], frequency: str) -> list[list[Observation]]:
-    chunks: list[list[Observation]] = []
-    max_gap = 105 if frequency == "Quarterly" else 40 if "Month" in frequency else 12 if frequency == "Weekly" else 7
-    for point in points:
+def compatible(first: Reading, second: Reading, key: str) -> bool:
+    a, b = first.observation, second.observation
+    reported = {"Published", "Provisional"}
+    matching_status = a.status == b.status or (key in {"gdp", "cpi"} and {a.status, b.status} <= reported)
+    return (not first.partial and not second.partial and matching_status and a.series == b.series
+            and a.methodology == b.methodology
+            and (key not in {"fx", "oil"} or a.original_units == b.original_units))
+
+
+def compare_readings(analysis: Analysis) -> str:
+    key, latest = analysis.key, analysis.headline
+    if latest is None:
+        return NO_COMPARISON
+    prior = [reading for reading in analysis.readings if reading.day < latest.day]
+    if key == "repo":
+        changes = [reading for reading in prior if reading.observation.value != latest.observation.value]
+        prior = changes or prior
+    if not prior or not compatible(prior[-1], latest, key):
+        return NO_COMPARISON
+    previous = prior[-1]
+
+    def named_period(reading: Reading) -> str:
+        qualifier = " (provisional)" if reading.status == "Provisional" else ""
+        return reading.period + qualifier
+
+    value = latest.observation.value
+    change = value - previous.observation.value
+    unit, digits = {
+        "repo": ("basis points", 2), "fx": ("INR per USD", 4), "oil": ("USD per barrel", 2),
+        "reserves": ("USD billion", 3),
+    }.get(key, ("percentage points", 2))
+    amount = round(abs(change) * (100 if key == "repo" else 1), digits)
+    amount_label = f"{amount:,.{digits}f}".rstrip("0").rstrip(".")
+    if amount == 0:
+        relative = "unchanged from"
+    else:
+        if amount == 1 and unit in {"percentage points", "basis points"}:
+            unit = unit[:-1]
+        relative = f"{amount_label} {unit} {'higher' if change > 0 else 'lower'} than"
+    time_prep = "on" if analysis.frequency in {"Daily", "Weekly", REPO_STEPS} else "in"
+    return (f"{INDICATORS[key].title} was {formatted(key, value, exact=True)} {time_prep} {named_period(latest)}, "
+            f"{relative} {named_period(previous)}.")
+
+
+def availability(source: dict) -> tuple[str, str]:
+    if not source.get("observations"):
+        return "Unavailable", "The app has no validated source observations. Check Data & sources for retrieval details."
+    if source.get("error"):
+        return "Cached", "The last source attempt failed. Showing the last validated data."
+    return "Available", "Validated observations are available."
+
+
+def freshness(key: str, latest: Reading | None, as_of: date) -> tuple[str, str]:
+    if latest is None:
+        return "Unknown", "No eligible release is available to assess."
+    day = latest.day
+    if key in {"cpi", "oil", "gdp", "cab"}:
+        offset = 3 if key in {"gdp", "cab"} else 1 if latest.status not in PARTIAL else 0
+        year, month = divmod(day.year * 12 + day.month - 1 + offset, 12)
+        day = month_end(year, month + 1)
+    due = day + timedelta(days=INDICATORS[key].lag)
+    label = day_label(due)
+    if as_of > due:
+        return "Later release may exist", f"The latest eligible source period is {latest.period}. The usual release threshold was {label}."
+    return "Within usual release lag", f"Latest eligible source period {latest.period}. Estimated next-release threshold {label}."
+
+
+def target_periods(window: Window) -> list[tuple[date, date, str, date, date]]:
+    return [(max(begin, window.start), min(stop, window.end + timedelta(days=1), window.as_of + timedelta(days=1)),
+             url, begin, stop) for begin, stop, url in CPI_GAZETTES
+            if begin <= min(window.end, window.as_of) and window.start < stop]
+
+
+def chart_segments(readings: list[Reading], frequency: str) -> list[list[Reading]]:
+    chunks: list[list[Reading]] = []
+    gap = {"Quarterly": 105, "Weekly": 12, "Daily": 7}.get(frequency, 42)
+    for reading in readings:
         previous = chunks[-1][-1] if chunks else None
-        if (previous is None or point.methodology != previous.methodology or point.status in PARTIAL
-                or (date.fromisoformat(point.date) - date.fromisoformat(previous.date)).days > max_gap):
+        if (previous is None or reading.observation.methodology != previous.observation.methodology
+                or (reading.day - previous.day).days > gap):
             chunks.append([])
-        chunks[-1].append(point)
+        chunks[-1].append(reading)
     return chunks
 
 
-def chart(key: str, points: list[Observation], start: date, end: date, frequency: str,
-          *, detail: bool = False) -> go.Figure:
+def methodology_label(key: str, method: str) -> str:
+    if key == "cpi" and "linked" in method:
+        return "2024 base, linked history"
+    return f"{method} base" if method else "Base not reported"
+
+
+def chart(analysis: Analysis, context: str, *, detail: bool = False) -> go.Figure:
+    key, window, frequency = analysis.key, analysis.window, analysis.frequency
     spec = INDICATORS[key]
     fig = go.Figure()
+    data = analysis.readings
 
-    def custom(data: list[Observation]) -> list[list[str]]:
-        return [[period_label(key, p), formatted(key, p.value, exact=True), p.status, p.methodology,
-                 p.publication or "—"] for p in data]
+    def xy(readings: list[Reading]) -> dict:
+        return {
+            "x": [reading.day.isoformat() for reading in readings],
+            "y": [reading.observation.value for reading in readings],
+            "customdata": [[reading.period, formatted(key, reading.observation.value, exact=True), reading.status,
+                            reading.observation.date, reading.partial, reading.role, reading.observation.methodology]
+                           for reading in readings],
+            "hovertemplate": ("<b>%{customdata[0]} · %{customdata[1]}</b><br>Source observation %{customdata[3]}"
+                              "<br>%{customdata[2]} %{customdata[6]}<br>%{customdata[4]} %{customdata[5]}<extra></extra>"),
+        }
 
-    def xy(data: list[Observation]) -> dict:
-        return {"x": [p.date for p in data], "y": [p.value for p in data], "customdata": custom(data),
-                "hovertemplate": "%{customdata[0]} · %{x|%d %b %Y}<br><b>%{customdata[1]}</b>"
-                "<br>%{customdata[2]} %{customdata[3]}<br>Publication %{customdata[4]}<extra></extra>"}
+    def line(readings: list[Reading], label: str, color: str, shape: str = "linear") -> None:
+        fig.add_scatter(**xy(readings), name=label, mode="markers" if len(readings) == 1 else "lines",
+                        connectgaps=False, line={"color": color, "width": 2.4, "shape": shape},
+                        marker={"size": 7, "color": color})
 
+    values = [reading.observation.value for reading in [*data, *analysis.carrying]]
     if key == "cpi":
-        for valid_from, valid_through, _ in CPI_GAZETTES:
-            left, right = max(valid_from, start), min(valid_through, end)
-            if left < right:
-                fig.add_shape(type="rect", x0=left.isoformat(), x1=right.isoformat(), y0=2, y1=6,
-                              fillcolor="#fff2dd", line_width=0, layer="below")
-                fig.add_shape(type="line", x0=left.isoformat(), x1=right.isoformat(), y0=4, y1=4,
-                              line={"color": "#916b45", "width": 1, "dash": "dot"}, layer="below")
-    if spec.kind in {"bar", "balance"}:
-        values = [p.value for p in points]
-        colors = [FOREST if spec.kind == "balance" and v >= 0 else spec.color for v in values]
-        fig.add_bar(**xy(points), marker={"color": colors, "pattern": {
-            "shape": ["/" if p.status in ESTIMATES else "" for p in points]}},
-            width=(150 if key == "fiscal" else 56) * 86_400_000)
+        for left, right, *_ in target_periods(window):
+            fig.add_shape(type="rect", x0=left.isoformat(), x1=right.isoformat(), y0=2, y1=6,
+                          fillcolor="#FFF0D9", line_width=0, layer="below")
+            fig.add_shape(type="line", x0=left.isoformat(), x1=right.isoformat(), y0=4, y1=4,
+                          line={"color": AMBER, "width": 1.4, "dash": "dot"}, layer="below")
+            values.extend([2, 6])
+    if key in {"fiscal", "cab"}:
+        categories = ([(("Actual",), NAVY, "", "Actual"), (("Provisional",), "#466795", ".", "Provisional"),
+                       (ESTIMATES, "#F1D4AC", "/", "Estimate")]
+                      if key == "fiscal" else [((), FOREST, "", "Surplus"), ((), AMBER, "", "Deficit"),
+                                               ((), BASELINE, "", "Balance")])
+        for statuses, color, pattern, name in categories:
+            selected = [reading for reading in data if (reading.status in statuses if key == "fiscal"
+                        else ("Surplus" if reading.observation.value > 0 else "Deficit"
+                              if reading.observation.value < 0 else "Balance") == name)]
+            if selected:
+                trace = xy(selected)
+                if key == "cab":
+                    trace["hovertemplate"] = name + " · " + trace["hovertemplate"]
+                fig.add_bar(**trace, name=name, width=(175 if key == "fiscal" else 57) * 86_400_000,
+                            marker={"color": color, "line": {"color": AMBER if pattern == "/" else color, "width": 1},
+                                    "pattern": {"shape": pattern, "fgcolor": AMBER if pattern == "/" else PAPER,
+                                                "solidity": .24}})
+    elif key == "repo":
+        # A dense daily confirmation series can contain long gaps between effective changes.
+        # Draw each bounded range separately using the selected native source dates.
+        days = [reading.day for reading in data]
+        source_segments = segment_repo(analysis.native)
+        for source_segment in source_segments:
+            first, last = source_segment[0].day, source_segment[-1].day
+            points = [reading for reading in data if first <= reading.day <= last]
+            carried = [reading for reading in analysis.carrying if reading.day < first
+                       and (first - reading.day).days <= 7 and reading.day not in days]
+            if points:
+                line(carried[:1] + points, "Policy setting", spec.color, "hv")
+        if not data and analysis.carrying:
+            line(list(analysis.carrying), "Carried-in setting", spec.color, "hv")
+        for reading in analysis.carrying[:1]:
+            fig.add_scatter(**xy([reading]), mode="markers", name="Carried-in setting",
+                            marker={"symbol": "circle-open", "size": 8, "color": spec.color})
     else:
-        for segment in chart_segments(points, frequency):
-            partial = segment[-1].status in PARTIAL
-            color = (spec.color if not segment[0].methodology or segment[0].methodology == points[-1].methodology
-                     else "#6c7f8c")
-            fig.add_scatter(
-                **xy(segment), mode="markers" if len(segment) == 1 else "lines",
-                line={"color": color, "width": 2, "shape": "hv" if spec.kind == "step" else "linear"},
-                marker={"color": spec.color, "symbol": "diamond-open" if partial else "circle", "size": 8 if partial else 6},
-                connectgaps=False, name=segment[0].methodology or spec.title,
-            )
-    if points and spec.kind not in {"bar", "balance"} and points[-1].status not in PARTIAL:
-        fig.add_scatter(**xy([points[-1]]), mode="markers",
-                        marker={"size": 6, "color": PAPER, "line": {"color": spec.color, "width": 1.8}},
-                        showlegend=False)
-    if key in {"gdp", "cab", "fiscal"}:
-        fig.add_hline(y=0, line_color="#75849a", line_width=1.25, layer="below")
-    values = [p.value for p in points]
-    if key in {"gdp", "cab", "fiscal"}:
+        completed = [reading for reading in data if reading.status not in PARTIAL]
+        for segment in chart_segments(completed, frequency):
+            method = segment[0].observation.methodology
+            is_legacy = analysis.methods and method != analysis.methods[-1]
+            label = methodology_label(key, method) if key in {"gdp", "cpi"} else spec.title
+            line(segment, label, LEGACY_COLOR if is_legacy else spec.color)
+        partial = [reading for reading in data if reading.partial]
+        if partial:
+            fig.add_scatter(**xy(partial), name="Month to date" if key == "oil" else "Partial month",
+                            mode="markers", marker={"symbol": "diamond-open", "size": 9, "color": spec.color})
+
+    if key in {"cab", "gdp", "fiscal"}:
+        fig.add_hline(y=0, line_color=BASELINE, line_width=1.5, layer="below")
         values.append(0)
-    if key == "cpi" and any(start < stop and end >= begin for begin, stop, _ in CPI_GAZETTES):
-        values.extend([2, 6])
-    lo, hi = (min(values), max(values)) if values else (0, 1)
-    space = max((hi - lo) * .10, abs(hi) * .006, .02)
-    legend = detail and len({p.methodology for p in points if p.methodology}) > 1
-    fig.update_layout(
-        height=350 if detail else 113, autosize=True, margin={"l": 30, "r": 7, "t": 8, "b": 25},
-        paper_bgcolor=PAPER, plot_bgcolor=PAPER, showlegend=legend,
-        legend={"orientation": "h", "x": 0, "y": 1.12},
-        font={"family": "Inter, system-ui, sans-serif", "size": 12 if detail else 10, "color": MUTED},
-        hoverlabel={"bgcolor": PAPER, "bordercolor": "#c5cdd9", "font_color": INK},
-        xaxis={"type": "date", "range": [start.isoformat(), end.isoformat()], "nticks": 7 if detail else 4,
-               "showgrid": False, "ticks": "", "tickformat": "%b %y", "fixedrange": not detail,
-               "showline": True, "linecolor": "#9caabd"},
-        yaxis={"range": [lo - space, hi + space], "nticks": 6 if detail else 4, "showgrid": True,
-               "gridcolor": GRID, "zeroline": False, "fixedrange": not detail,
-               "ticksuffix": "%" if "%" in spec.units else ""},
-    )
+    low, high = (min(values), max(values)) if values else (0, 1)
+    pad = max((high - low) * .11, abs(high) * .007, .02)
+    left, right = window.start, window.end
+    if key in {"cab", "fiscal"}:
+        # Keep full-width bars legible when an observation lands on an exact window boundary.
+        pad_days = timedelta(days=94 if key == "fiscal" else 32)
+        left -= pad_days
+        right += pad_days
+    if left == right:
+        left, right = left - timedelta(days=1), right + timedelta(days=1)
+    x_labels = {"type": "date", "range": [left.isoformat(), right.isoformat()], "nticks": 4,
+                "showgrid": False, "tickformat": "%d %b" if (right - left).days < 110 else "%b %y",
+                "showline": True, "linecolor": BASELINE, "automargin": True}
+    if key == "fiscal" and data:
+        ticks = data[::max(1, math.ceil(len(data) / 4))]
+        x_labels.update(tickmode="array", tickvals=[reading.day.isoformat() for reading in ticks],
+                        ticktext=[reading.period for reading in ticks], tickangle=0)
+    scope = window.selection or f"{window.start}:{window.end}"
+    revision = f"{context}:{key}:{scope}:{frequency}"
+    fig.update_layout(height=355 if detail else 244, autosize=True, uirevision=revision, template="none",
+                      margin={"l": 9, "r": 12, "t": 12, "b": 17}, showlegend=False, barmode="overlay",
+                      paper_bgcolor=PAPER, plot_bgcolor=PAPER, dragmode="zoom" if detail else False,
+                      font={"family": "system-ui, sans-serif", "size": 12, "color": MUTED},
+                      hoverlabel={"bgcolor": PAPER, "bordercolor": BASELINE, "font_color": INK},
+                      xaxis={**x_labels, "fixedrange": not detail},
+                      yaxis={"range": [low - pad, high + pad], "nticks": 5, "showgrid": True, "gridcolor": GRID,
+                             "zeroline": False, "fixedrange": not detail, "automargin": True,
+                             "ticksuffix": "%" if "%" in spec.units else "",
+                             "labelalias": {"0%": "0% balance"} if key == "cab" else {}})
     return fig
+
+
+def data_rows(analysis: Analysis, readings: list[Reading], *, native: bool = False) -> list[dict]:
+    key, spec = analysis.key, INDICATORS[analysis.key]
+    return [{"Period": reading.period, "Value": reading.observation.value, "Unit": spec.units,
+             "Status": reading.status, "Source observation date": reading.observation.date,
+             "Partial period": reading.partial, "Display note": reading.role, "Indicator": spec.title,
+             "Native frequency": spec.frequency, "Display frequency": spec.frequency if native else analysis.frequency,
+             "Source": reading.observation.source_url, "Source agency": spec.agency,
+             "Statistical base or method": reading.observation.methodology,
+             "Publication date": reading.observation.publication, "Original value": reading.observation.original_value,
+             "Original unit": reading.observation.original_units, "Series": reading.observation.series,
+             "Transformation": reading.observation.method, "Retrieved at (UTC)": reading.observation.retrieved_at}
+            for reading in readings]
 
 
 # Streamlit dashboard components
 
-WINDOWS = ("1Y", "3Y", "5Y", "10Y", "All", "Custom")
+NAV_ITEMS = ("Overview", "Learn", "Data & sources")
+COVERAGE = ("All 8 indicators", "6 core indicators")
+RANGE_LABELS = {"1Y": "Last year", "3Y": "Last 3 years", "5Y": "Last 5 years", "10Y": "Last 10 years",
+                "All": "All available dates", "Custom": "Custom dates"}
+CHART_ROWS = "Selected chart observations"
+NATIVE_ROWS = "Selected native observations"
+FULL_ROWS = "All source observations"
 PLOT_CONFIG = {"displayModeBar": False, "responsive": True, "scrollZoom": False}
 
 
 def utc_label(value: str) -> str:
     if not value:
-        return "—"
+        return "Not recorded"
     moment = datetime.fromisoformat(value).astimezone(UTC)
     return moment.strftime("%d %b %Y, %H:%M:%S UTC")
 
 
-def dashboard_range(st: Any, window: str, state: dict) -> tuple[date, date]:
-    end = today()
-    oldest = min((date.fromisoformat(b["date"])
-                  for source in state["sources"].values() for b in source.get("observations", [])),
-                 default=HISTORY_START)
-    if window in {"All", "Custom"}:
-        start = oldest
+def link(label: str, url: str) -> str:
+    if urlsplit(url).scheme != "https":
+        return escape(label)
+    return f'<a href="{escape(url, quote=True)}" target="_blank" rel="noopener noreferrer">{escape(label)}</a>'
+
+
+def source_link(key: str, reading: Reading | None = None) -> str:
+    spec = INDICATORS[key]
+    return link(spec.label, reading.observation.source_url if reading is not None else spec.url)
+
+
+def chart_encoding(st: Any, analysis: Analysis) -> None:
+    key = analysis.key
+    spec = INDICATORS[key]
+    keys = []
+    paragraphs = [GUIDANCE[key].chart_note]
+    if key in {"gdp", "cpi"}:
+        in_range = dict.fromkeys(reading.observation.methodology for reading in analysis.readings)
+        for method in in_range:
+            older = bool(analysis.methods and method != analysis.methods[-1])
+            label = methodology_label(key, method)
+            if len(analysis.methods) > 1:
+                label += " (gray)" if older else " (current)"
+            keys.append((label, LEGACY_COLOR if older else spec.color, ""))
+        if len(in_range) > 1:
+            paragraphs.append("Separate lines mark a change in statistical base or methodology.")
+    if key == "cpi":
+        periods = target_periods(analysis.window)
+        if periods:
+            keys.append(("4% policy target", AMBER, "dotted"))
+            notifications = ", ".join(link(f"{begin:%b %Y}–{(stop - timedelta(days=1)):%b %Y}", url)
+                                      for _, _, url, begin, stop in periods)
+            official = link("RBI policy framework", "https://www.rbi.org.in/scripts/FS_Overview.aspx?fn=2752")
+            paragraphs.append("Shading shows the 2%–6% tolerance band during the notified periods. "
+                              f"Official periods {notifications}. {official}.")
+        elif analysis.readings:
+            paragraphs.append("There is no notified policy band for the dates shown.")
+    if key == "repo" and analysis.carrying:
+        keys.append(("Carried-in setting", NAVY, "ring"))
+        actual = day_label(date.fromisoformat(analysis.carrying[0].observation.date))
+        paragraphs.append(f"The opening marker carries forward the setting recorded on {actual}.")
+    if key == "fiscal":
+        keys.extend([("Actual", NAVY, "box"), ("Provisional", "#466795", "box dots"),
+                     ("Estimate", AMBER, "box hatch")])
+    elif key == "cab":
+        keys.extend([("Surplus (+)", FOREST, "box"), ("Deficit (−)", AMBER, "box")])
+    elif key == "oil" and any(reading.partial for reading in analysis.readings):
+        keys.append(("Month to date", AMBER, "diamond"))
+    elif analysis.frequency == MONTHLY_SAMPLE and any(reading.partial for reading in analysis.readings):
+        keys.append(("Partial month", spec.color, "diamond"))
+    cutoffs = [f"{reading.period} · {reading.partial}" for reading in analysis.readings
+               if reading.partial and reading != analysis.headline]
+    paragraphs.extend(escape(cutoff) + "." for cutoff in cutoffs[:2])
+    items = "".join(f'<span class="im-legend-item"><span aria-hidden="true" class="im-key {style}" '
+                    f'style="--swatch:{color}"></span>{escape(label)}</span>' for label, color, style in keys)
+    st.html(f'<div class="im-legend" aria-label="Chart legend">{items}</div>'
+            f'<p class="im-caveat">{" ".join(paragraphs)}</p>')
+
+
+def render_reading(st: Any, analysis: Analysis, *, show_source: bool = False) -> None:
+    key, latest = analysis.key, analysis.headline
+    spec = INDICATORS[key]
+    if latest is None:
+        text = "No actual or provisional result in this period" if key == "fiscal" else "No observations in this period"
+        value = f'<div class="im-value im-value-empty">{text}</div>'
     else:
-        year = end.year - int(window[:-1])
-        start = date(year, end.month, min(end.day, calendar.monthrange(year, end.month)[1]))
-    if window == "Custom":
-        selection = st.date_input("Custom chart dates", value=(max(oldest, date(end.year - 5, 1, 1)), end),
-                                  min_value=oldest, max_value=end, key="custom-dates")
-        if len(selection) == 2:
-            start, end = selection
+        unit = {"gdp": "year over year", "cpi": "year over year", "repo": "per year", "fiscal": "of GDP",
+                "oil": "USD per barrel", "cab": "of GDP", "fx": "INR per USD", "reserves": "USD billions"}[key]
+        label = formatted(key, latest.observation.value, exact=key == "fx")
+        status = latest.status
+        if key == "cab":
+            status += " deficit" if latest.observation.value < 0 else " surplus" if latest.observation.value > 0 else " · balance"
+        metadata = [latest.period, status]
+        if analysis.frequency == MONTHLY_SAMPLE and not latest.partial:
+            metadata.append(f"Observed {day_label(latest.day)}")
+        if latest.partial:
+            metadata.append(latest.partial)
+        value = (f'<div class="im-value">{escape(label)} <span class="im-unit">{escape(unit)}</span></div>'
+                 f'<div class="im-meta">{escape(" · ".join(metadata))}</div>')
+    estimate = analysis.latest_estimate
+    if key == "fiscal" and estimate:
+        value += (f'<div class="im-meta im-minor"><strong>Latest estimate in period</strong> · '
+                  f'{formatted(key, estimate.observation.value)} of GDP · {escape(estimate.period)} · {escape(estimate.status)}</div>')
+    if show_source:
+        value += f'<div class="im-meta im-minor">Source · {source_link(key, latest or estimate)}</div>'
+    st.html(value)
+
+
+def checked_reference(key: str, state: dict) -> dict | None:
+    return next((row for row in state.get("verification", []) if row["indicator"] == key), None)
+
+
+def reference_status(row: dict | None) -> tuple[str, str]:
+    if row and row["result"] == "Pass":
+        return "Reference matched", "One dated observation matched its official reference within the published precision."
+    if row and row["result"] == "Fail":
+        return "Reference differs", "The dated app value differs from its official reference beyond the stated tolerance."
+    if row and row.get("error"):
+        return "Reference check incomplete", "The separate official reference could not be retrieved. Rerun reference checks in Data & sources."
+    if row:
+        return "Reference check incomplete", "The corresponding app observation or official value is unavailable. Rerun reference checks in Data & sources."
+    return "Reference check pending", "No independent result has been recorded. Run reference checks in Data & sources."
+
+
+DETAIL_PLOT_JS = r"""
+const viewports = new Map();
+export default function({ parentElement, data }) {
+  const wrapper = parentElement.querySelector('.im-detail-plot');
+  const plot = wrapper.querySelector('.im-plot');
+  const controls = wrapper.querySelectorAll('button');
+  const { name, title, figure } = data;
+  const original = figure.layout;
+  const layout = { ...original, xaxis: { ...original.xaxis }, yaxis: { ...original.yaxis } };
+  const saved = viewports.get(name);
+  if (saved?.revision === layout.uirevision) {
+    layout.xaxis.range = saved.x;
+    layout.yaxis.range = saved.y;
+  } else {
+    viewports.delete(name);
+  }
+  plot.setAttribute('aria-label', `${title} chart. Read the description and data table below.`);
+  if (plot.rememberViewport) plot.removeListener('plotly_relayout', plot.rememberViewport);
+  let mounted = true;
+  function rememberViewport(event) {
+    if (!Object.keys(event).some(key => /^[xy]axis\.(range|autorange)/.test(key))) return;
+    viewports.set(name, { revision: original.uirevision, x: [...plot.layout.xaxis.range], y: [...plot.layout.yaxis.range] });
+  }
+  const redraw = () => Plotly.react(plot, figure.data, layout, { displayModeBar: false, scrollZoom: false, responsive: true });
+  redraw().then(() => {
+    if (!mounted) return;
+    plot.rememberViewport = rememberViewport;
+    plot.on('plotly_relayout', rememberViewport);
+    controls.forEach(button => { button.disabled = false; });
+  }).catch(() => {
+    plot.textContent = 'The chart could not be displayed. Use the description and table below.';
+  });
+  function zoom(factor) {
+    const range = plot.layout?.xaxis?.range;
+    if (!range) return;
+    const [start, end] = range.map(day => Date.parse(day.replace(' ', 'T') + (day.includes(' ') ? 'Z' : '')));
+    const middle = (start + end) / 2;
+    const radius = Math.max(3600000, (end - start) * factor / 2);
+    const bounds = original.xaxis.range.map(day => Date.parse(day));
+    const next = [Math.max(bounds[0], middle - radius), Math.min(bounds[1], middle + radius)];
+    if (next[1] > next[0]) Plotly.relayout(plot, { 'xaxis.range': next.map(day => new Date(day).toISOString()) });
+  }
+  controls[0].onclick = () => zoom(0.6);
+  controls[1].onclick = () => zoom(1 / 0.6);
+  controls[2].onclick = () => {
+    Plotly.relayout(plot, { 'xaxis.range': original.xaxis.range, 'yaxis.range': original.yaxis.range })
+      .then(() => viewports.delete(name));
+  };
+  return () => { mounted = false; };
+}
+"""
+
+
+def detail_plot(st: Any, figure: go.Figure, key: str) -> None:
+    from plotly.offline import get_plotlyjs
+
+    @st.cache_resource(show_spinner=False)
+    def component() -> Callable:
+        # Use the Plotly bundle from the pinned package. The browser keeps the viewport locally.
+        bundle = "const Plotly = (() => { const module = { exports: {} };\n" + get_plotlyjs() + "\nreturn module.exports; })();\n"
+        return st.components.v2.component(
+            "india_macro_detail_chart", isolate_styles=False, js=bundle + DETAIL_PLOT_JS,
+            html="""<div class="im-detail-plot"><div class="im-plot" role="img"></div>
+                    <div class="im-zoom-controls" role="group" aria-label="Chart zoom">
+                    <button type="button" disabled>Zoom in</button><button type="button" disabled>Zoom out</button>
+                    <button type="button" disabled>Reset chart zoom</button></div></div>""",
+            css=""".im-zoom-controls { display: flex; flex-wrap: wrap; gap: .45rem; }
+                   .im-zoom-controls button { background: white; color: #17243b; border: 1px solid #64748b;
+                     border-radius: .4rem; padding: .45rem .65rem; cursor: pointer; }
+                   .im-plot { min-height: 355px; width: 100%; }
+                   .im-plot .svg-container { max-width: 100%; }""",
+        )
+
+    component()(key=f"detail-plot-{key}", data={"name": key, "title": INDICATORS[key].title,
+                                                "figure": json.loads(figure.to_json())})
+
+
+def render_chart(st: Any, analysis: Analysis, context: str, *, detail: bool = False) -> None:
+    if analysis.readings or analysis.carrying:
+        figure = chart(analysis, context, detail=detail)
+        if detail:
+            detail_plot(st, figure, analysis.key)
+            if analysis.readings:
+                first, last = analysis.readings[0], analysis.readings[-1]
+                if len(analysis.readings) > 1:
+                    st.caption(f"The chart shows {len(analysis.readings):,} observations, from {first.period} through {last.period}.")
+                else:
+                    st.caption(f"The chart shows one observation for {first.period}.")
         else:
-            st.caption("Choose both ends of the chart window.")
-    return (start, end) if start != end else (start - timedelta(days=1), end)
+            st.plotly_chart(figure, key=str(figure.layout.uirevision), config=PLOT_CONFIG, theme=None, width="stretch")
+    else:
+        st.info("Choose a wider date range or check source coverage under Data & sources.")
+    chart_encoding(st, analysis)
 
 
-def source_overview(key: str, points: list[Observation], source: dict, checks: list[dict],
-                    start: date, end: date) -> tuple[str, str, list[Observation], Observation | None]:
-    data, frequency = window_points(key, points, start, end)
-    latest = latest_point(key, points)
-    return freshness(key, source, latest, checks), frequency, data, latest
+def source_frequency(analysis: Analysis) -> str:
+    native = INDICATORS[analysis.key].frequency
+    return f"{native} source" + (f" · {analysis.frequency}" if native != analysis.frequency else "")
 
 
-def dashboard_card(st: Any, key: str, source: dict, checks: list[dict], start: date, end: date) -> bool:
-    from html import escape
-
-    spec = INDICATORS[key]
-    points = prior_points(source)
-    status, frequency, data, latest = source_overview(key, points, source, checks, start, end)
-    with st.container(key=f"card-{key}"):
-        figure = "Data unavailable" if latest is None else formatted(key, latest.value)
-        period = "—" if latest is None else period_label(key, latest)
-        observation_status = "" if latest is None or latest.status in {"Published", "Completed month"} else latest.status
-        reading = f"<span role='status'>{escape(observation_status)}</span>" if observation_status else ""
-        st.html(f"""
-        <div class="im-tile">
-          <h3>{escape(spec.title)}</h3>
-          <div class="im-meta">{escape(spec.units)} · {escape(frequency)}</div>
-          <div class="im-figure{' im-empty' if latest is None else ''}">{escape(figure)}{reading}</div>
-          <div class="im-meta">Observation · {escape(period)}</div>
-        </div>
-        """)
-        if data:
-            st.plotly_chart(chart(key, data, start, end, frequency), key=f"overview-chart-{key}", config=PLOT_CONFIG,
-                            theme=None, width="stretch")
-        else:
-            message = ("No observations in this window" if points else "Official observations unavailable")
-            st.html(f"<div class='im-missing-window'>{message}</div>")
-        status_class = "attention" if status in {"Cached data", "Verification required", "Data unavailable"} else ""
-        source_url = latest.source_url if latest is not None else spec.url
-        if urlsplit(source_url).scheme != "https":
-            source_url = spec.url
-        note = source.get("error", "") if status in {"Cached data", "Data unavailable"} else ""
-        title = ' title="' + escape(note, quote=True) + '"' if note else ""
-        st.html(f"""
-        <div class="im-note">{escape(spec.note)}</div>
-        <div class="im-foot">
-          <a href="{escape(source_url, quote=True)}" target="_blank" rel="noopener noreferrer">{escape(spec.label)}</a>
-          <b class="{status_class}"{title}>{escape(status)}</b>
-        </div>
-        """)
-        if note:
-            st.caption(note)
-        return st.button("Inspect", key=f"inspect-{key}", help=f"Inspect {spec.title}", width="stretch")
+def open_indicator(st: Any, key: str, context: str) -> None:
+    st.session_state["selected-indicator"] = key
+    st.session_state["detail-origin"] = "Learn" if context == "learn" else "Overview"
 
 
-def displayed_published(key: str, point: Observation | None, checks: list[dict]) -> str:
-    if not point:
-        return "—"
-    if point.publication:
-        return point.publication
-    for row in checks:
-        if (row["indicator"] == key and row["reference_period"] == point.date and row["result"] == "Pass"
-                and re.fullmatch(r"\d{4}-\d{2}-\d{2}", row["reference_vintage"])):
-            return row["reference_vintage"]
-    return "—"
+def render_card(st: Any, analysis: Analysis, state: dict, context: str) -> None:
+    key = analysis.key
+    spec, guidance = INDICATORS[key], GUIDANCE[key]
+    with st.container(key=f"indicator-{context}-{key}", border=True, gap="small"):
+        st.markdown(f"### {spec.title}")
+        st.write(guidance.definition)
+        render_reading(st, analysis)
+        st.write(compare_readings(analysis))
+        render_chart(st, analysis, context)
+        source = state["sources"].get(key, {})
+        status, reason = availability(source)
+        ref_status, _ = reference_status(checked_reference(key, state))
+        mark = "im-emphasis" if status != "Available" else ""
+        st.html(f'<div class="im-status">{source_link(key, analysis.headline or analysis.latest_estimate)} · '
+                f'{escape(source_frequency(analysis))}<br><strong class="{mark}">{status}</strong> · {ref_status}'
+                f'{"<br>" + escape(reason) if status != "Available" else ""}</div>')
+        st.button(guidance.action, key=f"open-{context}-{key}", on_click=open_indicator, args=(st, key, context))
 
 
-def inspect_indicator(st: Any, key: str, state: dict, start: date, end: date) -> None:
-    spec = INDICATORS[key]
-    source = state["sources"].get(key, {})
-    points = prior_points(source)
-    latest = latest_point(key, points)
-
-    @st.dialog(spec.title, width="large")
-    def details() -> None:
-        st.write(spec.definition)
-        st.caption(f"{spec.units} · {spec.frequency} source · {spec.note}")
-        st.markdown(f"[{spec.label} source]({spec.url})")
-        st.write(f"Last attempt · **{utc_label(source.get('last_attempt', ''))}**  \n"
-                 f"Last successful retrieval · **{utc_label(source.get('last_success', ''))}**  \n"
-                 f"Latest publication · **{displayed_published(key, latest, state.get('verification', []))}**")
-        if source.get("error"):
-            st.warning(source["error"])
-        if source.get("method"):
-            st.caption(source["method"])
-        for note in source.get("warnings", []):
-            st.caption(note)
-        if not points:
-            return
-        native = st.toggle("Show native frequency", key=f"native-{key}") if key in {"repo", "fx", "reserves"} else False
-        chosen, frequency = window_points(key, points, start, end, native=native)
-        if chosen:
-            st.plotly_chart(chart(key, chosen, start, end, frequency, detail=True),
-                            config={**PLOT_CONFIG, "displayModeBar": True}, theme=None, key=f"detail-chart-{key}")
-        else:
-            st.info("No official observations fall within the selected chart window.")
-        if key == "cpi":
-            st.caption("The dotted line marks 4% and shading marks 2%–6% during the notified target periods.")
-            st.markdown(" · ".join(f"[{left.year}–{right.year}]({url})" for left, right, url in CPI_GAZETTES))
-        if key == "fiscal":
-            st.caption("Hatched bars indicate budget or revised estimates. These observations are included in the data table and export.")
-        natural = list(reversed(points))
-        st.dataframe(pd.DataFrame({"Period": [period_label(key, point) for point in natural],
-                                  "Dated observation": [p.date for p in natural],
-                                  spec.units: [p.value for p in natural], "Status": [p.status for p in natural],
-                                  "Methodology": [p.methodology for p in natural],
-                                  "Publication": [p.publication for p in natural]}),
-                     hide_index=True, height=230, width="stretch")
-        st.download_button(f"Download {spec.title} CSV", csv_text(observation_rows(key, points)), f"india-{key}.csv",
-                           "text/csv", on_click="ignore")
-        revisions = [row for row in state["revisions"] if row["indicator"] == key]
-        if revisions:
-            st.caption(f"{len(revisions)} changes recorded in the retained revision log.")
-
-    details()
+def render_cards(st: Any, keys: tuple[str, ...], analyses: dict[str, Analysis], state: dict, context: str) -> None:
+    if len(keys) == 1:
+        render_card(st, analyses[keys[0]], state, context)
+        return
+    with st.container(key=f"card-grid-{context}-{keys[0]}"):
+        for column, key in zip(st.columns(2, gap="medium"), keys, strict=True):
+            with column:
+                render_card(st, analyses[key], state, context)
 
 
-def provenance(st: Any, state: dict) -> None:
+def reading_table(st: Any, rows: list[dict], label: str, key: str, *, combined: bool = False) -> None:
+    if not rows:
+        st.caption("There are no observations to display or download in this scope.")
+        return
+    headers = ["Period", "Value", "Unit", "Status", "Source observation date", "Partial period", "Display note"]
+    if combined:
+        headers.insert(4, "Indicator")
+    headers.append("Source")
+    rows = sorted(rows, key=lambda row: row["Source observation date"], reverse=True)
+    page_size = 12
+    pages = math.ceil(len(rows) / page_size)
+    page = (st.number_input("Table page", min_value=1, max_value=pages, step=1, value=1, key=f"page-{key}")
+            if pages > 1 else 1)
+    first = (page - 1) * page_size
+    visible = rows[first:first + page_size]
+    columns = "".join(f'<th scope="col">{column}</th>' for column in headers)
+    body = []
+    for row in visible:
+        cells = []
+        for column in headers:
+            value = row[column]
+            cell = (link("Source record", value) if column == "Source" else f"{value:,.6f}".rstrip("0").rstrip(".")
+                    if column == "Value" else escape(value or "—"))
+            cells.append(f"<td>{cell}</td>")
+        body.append(f'<tr>{"".join(cells)}</tr>')
+    caption = f"{label} · rows {first + 1}–{first + len(visible)} of {len(rows):,}"
+    st.html(f'<div class="im-table-scroll" tabindex="0" role="region" aria-label="{escape(label)} table">'
+            f'<table class="im-table"><caption>{escape(caption)}</caption><thead><tr>{columns}</tr></thead>'
+            f'<tbody>{"".join(body)}</tbody></table></div>')
+
+
+def observation_scope(st: Any, analyses: list[Analysis], points: dict[str, list[Observation]], key: str) -> None:
+    choices = (CHART_ROWS, NATIVE_ROWS, FULL_ROWS) if any(view.native != view.readings for view in analyses) else (CHART_ROWS, FULL_ROWS)
+    scope = st.radio("Table and CSV scope", choices, key=f"table-scope-{key}")
+    rows = []
+    for view in analyses:
+        readings = (view.readings if scope == CHART_ROWS else view.native if scope == NATIVE_ROWS
+                    else [native_reading(view.key, point) for point in points[view.key]])
+        rows.extend(data_rows(view, readings, native=scope != CHART_ROWS))
+    if scope == CHART_ROWS:
+        note = " A carried-in repo setting is a chart annotation." if any(view.carrying for view in analyses) else ""
+        st.caption("The table and CSV use the observations plotted for the selected period." + note)
+    elif scope == NATIVE_ROWS:
+        st.caption("The table and CSV use all dated source observations within the selected period.")
+    else:
+        st.caption("The table and CSV use the complete retained native source history for the indicators shown.")
+    if rows:
+        name = INDICATORS[key].title if key in INDICATORS else "Combined indicator data"
+        st.download_button(f"Download {name.lower()} CSV", csv_text(rows), f"india-{key}-{scope.lower().replace(' ', '-')}.csv",
+                           "text/csv", on_click="ignore", key=f"csv-{key}")
+    reading_table(st, rows, scope, f"{key}-{scope}", combined=key == "combined")
+
+
+def display_reference(st: Any, key: str, row: dict | None) -> None:
+    label, reason = reference_status(row)
+    st.markdown(f"**{label}.** {reason}")
+    if not row:
+        return
+    st.caption(f"Reference period {period_label(key, date.fromisoformat(row['reference_period']))} · "
+               f"Source check {utc_label(row.get('checked_at', ''))} · "
+               f"Cache comparison {utc_label(row.get('compared_at', ''))}")
+    st.html(link("Open the independent official reference", row["source_url"]))
+    if row.get("error"):
+        st.caption(row["error"])
+
+
+def inspect_indicator(st: Any, analysis: Analysis, state: dict, points: dict[str, list[Observation]], page: str) -> None:
+    key = analysis.key
+    spec, guidance = INDICATORS[key], GUIDANCE[key]
+    with st.container(key="detail"):
+        st.button("Back to lesson" if page == "Learn" else "Back to overview", key="close-detail", on_click=st.session_state.update,
+                  args=({"selected-indicator": None},))
+        st.markdown(f"## {spec.title}")
+        st.write(guidance.definition)
+        render_reading(st, analysis, show_source=True)
+        st.caption(source_frequency(analysis))
+        render_chart(st, analysis, "detail", detail=True)
+        st.markdown("### What changed")
+        st.write(compare_readings(analysis))
+        st.markdown("### How to read it")
+        st.write(guidance.reading)
+        st.markdown("### Why it matters for India")
+        st.write(guidance.importance)
+        st.markdown("### What it cannot tell us")
+        st.write(guidance.limitation)
+        details = st.expander("Data, method and verification", key=f"details-{key}", on_change="rerun")
+        if details.open:
+            with details:
+                observation_scope(st, [analysis], points, key)
+                source = state["sources"].get(key, {})
+                status, availability_reason = availability(source)
+                latest = latest_point(key, [native_reading(key, point) for point in points[key]])
+                fresh, freshness_reason = freshness(key, latest, analysis.window.as_of)
+                st.markdown(f"**{status}.** {availability_reason}  \n**{fresh}.** {freshness_reason}")
+                st.caption(f"Last attempted {utc_label(source.get('last_attempt', ''))}. "
+                           f"Last successful retrieval {utc_label(source.get('last_success', ''))}.")
+                st.write(source.get("method") or spec.series)
+                for note in [source.get("error"), *source.get("warnings", [])]:
+                    if note:
+                        st.caption(note)
+                display_reference(st, key, checked_reference(key, state))
+
+
+def quiz(st: Any, lesson: Lesson, step: int) -> None:
+    st.markdown("### Understanding check")
+    state, widget = f"quiz-{step}", f"answer-{step}"
+    saved = st.session_state.setdefault(state, {"answer": None, "submitted": False, "skipped": False})
+
+    def select() -> None:
+        st.session_state[state] = {"answer": st.session_state[widget], "submitted": False, "skipped": False}
+
+    def reset() -> None:
+        st.session_state[widget] = None
+        st.session_state[state] = {"answer": None, "submitted": False, "skipped": False}
+
+    def finish(skip: bool) -> None:
+        st.session_state[state] = {**saved, "submitted": not skip, "skipped": skip}
+
+    if widget not in st.session_state:
+        st.session_state[widget] = saved["answer"]
+    with st.container(key=f"learning-check-{step}", border=True):
+        st.radio(lesson.check, lesson.options, index=None, key=widget, on_change=select,
+                 disabled=saved["submitted"] or saved["skipped"])
+        if saved["submitted"]:
+            message = f'{"Correct." if saved["answer"] == lesson.answer else "That choice misses what the chart measures."} {lesson.feedback}'
+            st.success(message) if saved["answer"] == lesson.answer else st.info(message)
+        elif saved["skipped"]:
+            st.caption("Check skipped. Continue when ready or try again here.")
+        with st.container(horizontal=True):
+            if saved["submitted"] or saved["skipped"]:
+                st.button("Try again", key=f"retry-{step}", on_click=reset)
+            else:
+                st.button("Check answer", key=f"check-{step}", on_click=finish, args=(False,),
+                          disabled=saved["answer"] is None, type="primary")
+                st.button("Skip", key=f"skip-{step}", on_click=finish, args=(True,))
+
+
+def render_learn(st: Any, analyses: dict[str, Analysis], state: dict, scope: tuple[str, ...]) -> None:
+    step = st.session_state.setdefault("lesson-step", 0)
+    lesson = LESSONS[step]
+    with st.container(key="learn"):
+        st.markdown("## Read this dashboard in four steps.")
+        st.caption(f"Step {step + 1} of {len(LESSONS)}")
+        with st.container(horizontal=True):
+            st.button("Back", key="lesson-back", disabled=step == 0, on_click=st.session_state.update,
+                      args=({"lesson-step": step - 1},))
+            st.button("Next", key="lesson-next", disabled=step == len(LESSONS) - 1, on_click=st.session_state.update,
+                      args=({"lesson-step": step + 1},))
+            st.button("Return to overview", key="lesson-overview", on_click=st.session_state.update,
+                      args=({"dashboard-page": "Overview", "selected-indicator": None},))
+        st.markdown(f"### {lesson.title}")
+        st.markdown(f"**{lesson.question}**")
+        st.write(lesson.explanation)
+        extra = next((key for key in lesson.keys if key not in scope), None)
+        if extra:
+            st.caption(f"This lesson includes {INDICATORS[extra].title.lower()}. The Overview still shows six indicators.")
+        render_cards(st, lesson.keys, analyses, state, "learn")
+        quiz(st, lesson, step)
+
+
+def refresh_summary(events: list[dict]) -> list[dict]:
+    return [{"Completed (UTC)": utc_label(event["completed_at"]), "Trigger": event["trigger"],
+             "Outcome": event["status"], "Updated or revised": sum(row["outcome"] in {"Updated", "Revised"}
+                                                                   for row in event["sources"]),
+             "Unchanged": sum(row["outcome"] == "Unchanged" for row in event["sources"]),
+             "Failed": len(event["failed"]), "Last complete (UTC)": utc_label(event["last_complete"])}
+            for event in reversed(events)]
+
+
+def run_reference_checks(store: Store) -> dict:
+    with store.lock.acquire(timeout=0):
+        state, etag = store.read()
+        lease = state.get("lease")
+        if lease and elapsed_seconds(lease["started_at"]) < 900:
+            raise Timeout(str(store.path))
+        if store.bucket:
+            state["lease"] = {"id": str(uuid.uuid4()), "started_at": now().isoformat()}
+            etag = store.write(state, etag)
+        try:
+            state["verification"] = verify_observations(state)
+        finally:
+            state.pop("lease", None)
+            store.write(state, etag)
+        return state
+
+
+def audit_table(st: Any, state: dict) -> None:
+    events = state["events"]
+    checks = state.get("verification", [])
+    if checks:
+        verification = st.expander("Reference observations, publication vintages and tolerances",
+                                   key="verification-audit", on_change="rerun")
+        if verification.open:
+            with verification:
+                st.dataframe(pd.DataFrame(checks), hide_index=True, width="stretch",
+                             column_config={"source_url": st.column_config.LinkColumn("Reference source", display_text="Open release")})
+                st.download_button("Download verification checks CSV", csv_text(checks), "india-macro-verification.csv",
+                                   "text/csv", on_click="ignore")
+    st.markdown("### Refresh history")
+    if events:
+        st.dataframe(pd.DataFrame(refresh_summary(events)), hide_index=True, width="stretch")
+        latest_events = {event["refresh_id"]: event for event in reversed(events)}
+        selection = st.selectbox("Refresh event to inspect", options=list(latest_events), key="audit-event",
+                                 format_func=lambda event_id: f"{utc_label(latest_events[event_id]['completed_at'])} · "
+                                                             f"{latest_events[event_id]['trigger']} · {event_id[:8]}")
+        details = st.expander("Per-source records for this event", key="event-audit", on_change="rerun")
+        if details.open:
+            with details:
+                st.dataframe(pd.DataFrame(latest_events[selection]["sources"]), hide_index=True, width="stretch")
+        st.download_button("Download refresh history with per-source records CSV", csv_text(refresh_log_rows(events)),
+                           "india-macro-refresh.csv", "text/csv", on_click="ignore")
+    else:
+        st.caption("Refresh events appear after the first source check.")
+    if state["revisions"]:
+        st.download_button("Download recorded revisions CSV", csv_text(state["revisions"]),
+                           "india-macro-revisions.csv", "text/csv", on_click="ignore")
+
+
+def provenance(st: Any, state: dict, store: Store, interval: int, window: Window,
+               points: dict[str, list[Observation]], keys: tuple[str, ...], demo: bool) -> None:
+    st.markdown("## Data & sources")
+    st.write("Availability describes what the app can display. Release freshness follows each series’ typical reporting lag. "
+             "Reference checks compare specific dated observations with separate official releases.")
+    with st.container(horizontal=True):
+        manual = st.button("Refresh official data", key="manual-refresh")
+        verify = st.button("Rerun reference checks", key="manual-verification")
+    if manual or verify:
+        try:
+            with st.spinner("Checking the official publications…"):
+                if verify:
+                    current = run_reference_checks(store)
+                else:
+                    current, event = refresh(store, "Manual", interval, force=True, verify=not state.get("verification"))
+                    if not event:
+                        st.info("A source check ran within the last 60 seconds or is in progress.")
+                if observe_snapshot(st, current):
+                    st.rerun()
+        except Timeout:
+            st.info("A source check is already running. Try again after it finishes.")
+        except Exception as exc:
+            st.warning(f"The check could not update storage ({type(exc).__name__}).")
+    checks = state.get("verification", [])
+    passes = sum(row["result"] == "Pass" for row in checks)
+    st.markdown(f"**{passes} of {len(REFERENCES)} dated reference observations passed.** "
+                "Coverage is one designated observation per series.")
+    st.caption("A source check contacts the reference publisher. A cache comparison can reuse that checked value after a data refresh.")
+    table = []
+    for key, spec in INDICATORS.items():
+        source = state["sources"].get(key, {})
+        latest = latest_point(key, [native_reading(key, point) for point in points[key]])
+        label, message = availability(source)
+        release, freshness_message = freshness(key, latest, window.as_of)
+        row = checked_reference(key, state)
+        ref_label, ref_message = reference_status(row)
+        table.append({"Indicator": spec.title, "Availability": label, "Release freshness": release, "Reference check": ref_label,
+                      "Official source": spec.url, "Why this status": " ".join((message, freshness_message, ref_message)),
+                      "Source frequency": spec.frequency, "Latest source period": latest.period if latest else "—",
+                      "Last successful retrieval (UTC)": utc_label(source.get("last_success", "")),
+                      "Reference period": row["reference_period"] if row else "—",
+                      "Reference source checked (UTC)": utc_label(row.get("checked_at", "") if row else ""),
+                      "Cached value compared (UTC)": utc_label(row.get("compared_at", "") if row else "")})
+    st.dataframe(pd.DataFrame(table), hide_index=True, width="stretch",
+                 column_config={"Official source": st.column_config.LinkColumn("Official source", display_text="Open source")})
+    sources = st.expander("Official source methods and retrieval diagnostics", key="source-methods", on_change="rerun")
+    if sources.open:
+        with sources:
+            for key, spec in INDICATORS.items():
+                source = state["sources"].get(key, {})
+                st.markdown(f"#### {spec.title}")
+                st.html(f"{source_link(key)} · {escape(source.get('method') or spec.series)}")
+                for note in [source.get("error"), *source.get("warnings", [])]:
+                    if note:
+                        st.caption(note)
+    st.markdown("### Observations and downloads")
+    observation_scope(st, [window_points(key, points[key], window) for key in keys], points, "combined")
+    audit_table(st, state)
     from platform import python_version
 
-    checks = state.get("verification", [])
-    with st.expander("Data sources and methodology", key="data-sources"):
-        st.caption(f"Python {python_version()} · Release and retrieval timestamps are recorded separately.")
-        rows = []
-        for key, spec in INDICATORS.items():
-            source = state["sources"].get(key, {})
-            points = prior_points(source)
-            latest = latest_point(key, points)
-            rows.append({"Indicator": spec.title, "Status": freshness(key, source, latest, checks),
-                         "Source": spec.url, "Method": source.get("method", spec.series),
-                         "Native frequency": spec.frequency, "Chart frequency": spec.display,
-                         "Latest period": period_label(key, latest) if latest else "—",
-                         "Publication": displayed_published(key, latest, checks),
-                         "Last attempt (UTC)": utc_label(source.get("last_attempt", "")),
-                         "Last success (UTC)": utc_label(source.get("last_success", "")),
-                         "Coverage start": points[0].date if points else "—",
-                         "Error or notes": " ".join(filter(None, [source.get("error"), *source.get("warnings", [])]))})
-        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch",
-                     column_config={"Source": st.column_config.LinkColumn("Official source", display_text="Open source ↗")})
-        data = [row for key in INDICATORS for row in observation_rows(key, prior_points(state["sources"].get(key, {})))]
-        if data:
-            st.download_button("Download combined data (CSV)", csv_text(data), "india-macro-observations.csv",
-                               "text/csv", on_click="ignore")
-    with st.expander("Verification and refresh history", key="refresh-history"):
-        if checks:
-            st.dataframe(pd.DataFrame(checks), hide_index=True, width="stretch",
-                         column_config={"source_url": st.column_config.LinkColumn("Reference source", display_text="Open release ↗")})
-            st.download_button("Download verification checks (CSV)", csv_text(checks), "india-macro-verification.csv",
-                               "text/csv", on_click="ignore")
-        else:
-            st.caption("Independent checks are recorded during the first refresh or with the headless verification command.")
-        if state["events"]:
-            events = refresh_log_rows(state["events"])
-            st.dataframe(pd.DataFrame(events[:48]), hide_index=True, width="stretch")
-            st.download_button("Download refresh history (CSV)", csv_text(events), "india-macro-refresh.csv",
-                               "text/csv", on_click="ignore")
-        if state["revisions"]:
-            st.download_button("Download recorded revisions (CSV)", csv_text(state["revisions"]), "india-macro-revisions.csv",
-                               "text/csv", on_click="ignore")
-        if not state["events"]:
-            st.caption("Refresh events appear here after the first source check.")
-    with st.expander("How the indicators relate"):
-        st.write("Higher imported crude costs can increase the import bill and put pressure on consumer prices, "
-                 "the current account and the rupee. Policy tightening in response to inflation may raise financing "
-                 "costs and slow demand. Reserves provide a source of external liquidity, and their USD value also "
-                 "moves with gold and currency valuation. A larger central fiscal deficit can limit policy flexibility. "
-                 "These channels are conditional. The charts report observed outcomes across different release calendars.")
+    st.markdown("### Refresh settings")
+    st.toggle("Automatic refresh demonstration", value=demo, key="refresh-demo",
+              help="Temporarily check sources more frequently while this page is active.",
+              on_change=lambda: st.session_state.update({"demonstration-enabled": st.session_state["refresh-demo"]}))
+    st.caption(f"Python {python_version()} · Active-session source interval {interval:,} seconds. "
+               "A separate scheduler can refresh a shared store while the page is closed.")
 
 
-def render_dashboard(st: Any, state: dict, store: Store, *, interval: int, demo: bool,
-                     status_message: str = "") -> None:
-    from html import escape
+def snapshot_version(state: dict) -> str:
+    reference = max((row.get("compared_at", "") for row in state.get("verification", [])), default="")
+    return max(state.get("last_attempt", ""), reference)
 
-    with st.container(key="dashboard"):
-        last_attempt = state.get("last_attempt", "")
-        last_complete = state.get("last_complete", "")
-        next_check = (datetime.fromisoformat(last_attempt) + timedelta(seconds=interval)).isoformat() if last_attempt else ""
-        st.html(f"""
-        <header class="im-header">
-          <div class="im-brand">
-            <span class="im-wheel" aria-hidden="true"></span>
-            <div><div class="im-name">INDIA / MACRO INTELLIGENCE</div>
-            <div class="im-kicker">Country research workspace</div></div>
-          </div>
-          <div class="im-header-right">
-            <div><strong>Last successful complete refresh</strong><br>
-            <span class="im-status">{escape(utc_label(last_complete) if last_complete else 'Awaiting eight-source refresh')}</span></div>
-          </div>
-        </header>
-        <div class="im-intro">
-          <div class="im-kicker">Emerging markets / India</div>
-          <h1>Economic Resilience</h1>
-          <p>Can India sustain rapid growth while maintaining monetary and external financial stability?</p>
-        </div>
-        """)
-        if status_message:
-            st.warning(status_message)
-        with st.container(key="controls"):
-            first, second, third = st.columns([1.4, 1.2, .52], gap="small")
-            with first, st.container(key="indicator-selector"):
-                expanded = st.radio("Indicators to show", ("All 8 indicators", "6 core indicators"),
-                                    horizontal=True, key="dashboard-view") == "All 8 indicators"
-                st.caption("The full view adds the central government fiscal deficit and Indian basket crude oil price.")
-            with second:
-                window = st.radio("Chart window", WINDOWS, index=2, horizontal=True, key="historical-window")
-            with third:
-                manual = st.button("Refresh data", key="manual-refresh", width="stretch")
-                st.caption(f"Interval · {interval} sec" if demo else "Interval · 24 hours" if interval == NORMAL_INTERVAL
-                           else f"Interval · {interval / 3600:g} hours")
-            begin, end = dashboard_range(st, window, state)
-        if manual:
-            try:
-                with st.spinner("Checking official data sources…"):
-                    _, event = refresh(store, "Manual", interval, force=True, verify=not state["verification"])
-                if event is None:
-                    st.info("A refresh ran recently or is in progress. The minimum time between checks is 60 seconds.")
-                else:
+
+def observe_snapshot(st: Any, current: dict) -> bool:
+    """Keep the newest stored snapshot separately from the snapshot being read."""
+    session = st.session_state
+    if snapshot_version(current) <= snapshot_version(session["latest-snapshot"]):
+        return False
+    session["latest-snapshot"] = current
+    if session.get("pause-snapshots"):
+        return False
+    session["visible-snapshot"] = current
+    return True
+
+
+class AutomaticRefresh:
+    """One background source refresh at a time per shared store in this process."""
+
+    def __init__(self) -> None:
+        self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="macro-refresh")
+        self.lock = threading.Lock()
+        self.job = None
+
+    def submit(self, store: Store, trigger: str, interval: int, verify: bool) -> None:
+        with self.lock:
+            if self.job is None or self.job.done():
+                self.job = self.executor.submit(refresh, store, trigger, interval, verify=verify)
+
+    def result(self) -> tuple[dict | None, str]:
+        job = self.job
+        if job is None or not job.done():
+            return None, ""
+        try:
+            state, _ = job.result()
+            return state, ""
+        except Timeout:
+            return None, ""
+        except Exception as exc:
+            return None, f"Automatic refresh could not update storage ({type(exc).__name__})."
+
+
+def refresh_controls(st: Any, store: Store, worker: AutomaticRefresh, interval: int, demo: bool) -> None:
+    first_render = True
+
+    @st.fragment(run_every=5)
+    def heartbeat() -> None:
+        nonlocal first_render
+        session = st.session_state
+        error = ""
+        if not first_render:
+            current, error = worker.result()
+            if current and observe_snapshot(st, current):
+                st.rerun()
+            if time.monotonic() - session.get("store-polled-at", 0.0) >= MIN_DEMO_INTERVAL:
+                session["store-polled-at"] = time.monotonic()
+                try:
+                    current, _ = store.read()
+                    if observe_snapshot(st, current):
+                        st.rerun()
+                    if elapsed_seconds(current.get("last_attempt", "")) >= interval:
+                        worker.submit(store, "Automatic", interval, verify=not current.get("verification"))
+                except Exception as exc:
+                    error = f"Automatic refresh could not reach storage ({type(exc).__name__})."
+        first_render = False
+        displayed, newest = session["visible-snapshot"], session["latest-snapshot"]
+        pending = snapshot_version(displayed) < snapshot_version(newest)
+
+        def apply_newer() -> None:
+            session["visible-snapshot"] = session["latest-snapshot"]
+
+        st.caption(f"Displayed source refresh attempt {utc_label(displayed.get('last_attempt', ''))} · "
+                   f"Last complete refresh {utc_label(displayed.get('last_complete', ''))}")
+        with st.container(horizontal=True, vertical_alignment="center"):
+            paused = st.toggle("Pause visible updates", key="pause-snapshots",
+                               help="Source checks continue in the background. Keep the displayed figures fixed while you read.")
+            if not paused and pending:
+                apply_newer()
+                st.rerun()
+            if pending:
+                if st.button("Apply newer data", key="apply-snapshot"):
+                    apply_newer()
                     st.rerun()
-            except Timeout:
-                st.info("A refresh is already running in another session.")
-            except Exception as exc:
-                st.warning(f"Refresh storage could not be updated ({type(exc).__name__}).")
-        stamp = f"Last attempt · {utc_label(last_attempt)}"
-        next_label = f"Next active check · {utc_label(next_check)}"
-        mode = "Refresh demonstration" if demo else "Official sources"
-        counts = sum(bool(s.get("observations")) for s in state["sources"].values())
-        st.html(f"<div class='im-strip{' demo' if demo else ''}'><strong>{mode} · {counts}/8 series available</strong>"
-                f"<span>{escape(stamp)}</span><span>{escape(next_label)}</span></div>")
-        shown = [list(GROUPS[0][2] + GROUPS[1][2]), list(GROUPS[2][2] + GROUPS[3][2])]
-        if not expanded:
-            shown = [[key for key in row if key not in {"fiscal", "oil"}] for row in shown]
-        groups = {key: (label, question) for label, question, keys in GROUPS for key in keys}
-        selected = None
-        with st.container(key="overview"):
-            for row_key, keys in zip(("rowone", "rowtwo"), shown, strict=True):
-                with st.container(key=row_key):
-                    columns = st.columns(len(keys), gap="small")
-                    for index, (column, key) in enumerate(zip(columns, keys, strict=True)):
-                        label, question = groups[key]
-                        shares_heading = index > 0 and groups[keys[index - 1]][0] == label
-                        spans_pair = index + 1 < len(keys) and groups[keys[index + 1]][0] == label
-                        group_style = " im-companion" if shares_heading else " im-pair" if spans_pair else ""
-                        with column:
-                            st.html(f"<div class='im-group{group_style}'>"
-                                    f"{escape(label)} <small>{escape(question)}</small></div>")
-                            if dashboard_card(st, key, state["sources"].get(key, {}), state["verification"], begin, end):
-                                selected = key
-        if selected:
-            inspect_indicator(st, selected, state, begin, end)
-        provenance(st, state)
-        def store_demo_preference() -> None:
-            st.session_state["demonstration-enabled"] = st.session_state["refresh-demo"]
+        if pending:
+            st.caption(f"Newer snapshot available from {utc_label(snapshot_version(newest))}.")
+        if demo:
+            st.caption(f"Refresh demonstration is active. Sources are eligible for checking every {interval:,} seconds.")
+        if error:
+            st.caption(error)
 
-        st.toggle("Automatic refresh demonstration", value=demo, key="refresh-demo", on_change=store_demo_preference,
-                  help="Temporarily use the configured demonstration interval. Turn it off after collecting evidence.")
+    heartbeat()
+
+
+def selected_dates(st: Any, points: dict[str, list[Observation]], keys: tuple[str, ...], preset: str, as_of: date) -> Window | None:
+    if preset != "Custom":
+        return dashboard_range(preset, keys, points, as_of)
+    all_range = dashboard_range("All", ALL_KEYS, points, as_of)
+    default = dashboard_range("5Y", keys, points, as_of)
+    lower = min(date(1980, 1, 1), all_range.start)
+    upper = max(as_of, all_range.end)
+    selection = st.date_input("Start and end date", key="custom-dates", min_value=lower, max_value=upper,
+                              value=st.session_state.get("saved-custom-dates", (default.start, default.end)),
+                              format="YYYY-MM-DD", help="Dates are inclusive. Published observation dates determine what falls in this range.")
+    st.session_state["saved-custom-dates"] = selection
+    if len(selection) != 2:
+        st.info("Choose both a start date and an end date to view observations.")
+        return None
+    return dashboard_range(preset, keys, points, as_of, selection)
+
+
+def render_dashboard(st: Any, state: dict, store: Store, worker: AutomaticRefresh, *, interval: int, demo: bool) -> None:
+    points = {key: prior_points(state["sources"].get(key, {})) for key in ALL_KEYS}
+    as_of = today()
+    with st.container(key="workspace"):
+        st.html('<div class="im-brand"><span class="im-brand-mark" aria-hidden="true">🇮🇳</span>'
+                'INDIA / MACRO INTELLIGENCE</div>')
+        st.html('<header class="im-intro"><div class="im-kicker">Emerging markets / India</div>'
+                '<h1>Economic resilience</h1><p>Can India sustain rapid growth while maintaining '
+                'monetary and external financial stability?</p></header>')
+        period_intro = st.empty()
+        with st.container(key="main-nav"):
+            page = st.radio("Dashboard view", NAV_ITEMS, horizontal=True, label_visibility="collapsed", key="dashboard-page")
+        with st.container(key="reading-toolbar", border=True):
+            left, right = st.columns(2, gap="medium")
+            with left:
+                preset = st.selectbox("Date range", WINDOWS, index=2, format_func=RANGE_LABELS.get, key="historical-window")
+            with right:
+                selection = st.radio("Indicators to show", COVERAGE, horizontal=True, key="dashboard-view")
+                st.caption("The full view includes the central government fiscal deficit and Indian basket crude oil. "
+                           "The six-indicator view leaves those two out.")
+            keys = ALL_KEYS if selection == COVERAGE[0] else CORE_KEYS
+            window = selected_dates(st, points, keys, preset, as_of)
+            if window:
+                st.caption(f"Selected period · {day_label(window.start)} to {day_label(window.end)}. Dates are inclusive.")
+        historical = preset == "Custom" and window and window.end < as_of
+        period_intro.caption("Latest released values for the selected period. These releases may include later revisions."
+                             if historical else "Latest available releases. Observation periods differ.")
+        refresh_controls(st, store, worker, interval, demo)
+        if not window:
+            return
+        selected = st.session_state.get("selected-indicator")
+        if st.session_state.get("detail-origin") != page or (page == "Overview" and selected not in keys):
+            selected = None
+        if selected:
+            analysis = window_points(selected, points[selected], window)
+            inspect_indicator(st, analysis, state, points, page)
+        elif page == "Learn":
+            active = LESSONS[st.session_state.get("lesson-step", 0)].keys
+            render_learn(st, {key: window_points(key, points[key], window) for key in active}, state, keys)
+        elif page == "Data & sources":
+            provenance(st, state, store, interval, window, points, keys, demo)
+        else:
+            analyses = {key: window_points(key, points[key], window) for key in keys}
+            with st.container(key="overview"):
+                for lesson in LESSONS:
+                    scoped = tuple(key for key in lesson.keys if key in keys)
+                    st.markdown(f"## {lesson.title}")
+                    render_cards(st, scoped, analyses, state, "overview")
 
 
 def streamlit_app() -> None:
@@ -2316,39 +2995,31 @@ def streamlit_app() -> None:
     demo = st.session_state.get("demonstration-enabled", default_demo)
     if demo:
         interval = interval_setting("INDIA_MACRO_DEMO_SECONDS", MIN_DEMO_INTERVAL, MIN_DEMO_INTERVAL)
-    message = ""
-    try:
-        state, _ = store.read()
-        first_session_run = not st.session_state.get("dashboard-loaded")
-        if first_session_run and elapsed_seconds(state.get("last_attempt", "")) >= interval:
-            with st.spinner("Retrieving official economic data…"):
-                try:
-                    state, _ = refresh(store, "Startup", interval, verify=not state["verification"])
-                except Timeout:
-                    message = "The initial source check is running in another session."
-        st.session_state["dashboard-loaded"] = True
-    except Exception as exc:
-        state = store.read_local()
-        message = f"Refresh storage is temporarily unavailable ({type(exc).__name__})."
 
-    visible_stamp = state.get("last_attempt", "")
-    check_interval = min(interval, MIN_DEMO_INTERVAL)
+    @st.cache_resource(show_spinner=False)
+    def worker_for(directory: str, bucket: str | None, object_key: str) -> AutomaticRefresh:
+        return AutomaticRefresh()
 
-    @st.fragment(run_every=check_interval)
-    def update_during_session() -> None:
+    worker = worker_for(str(store.directory), store.bucket, store.key)
+    if "visible-snapshot" not in st.session_state:
         try:
-            current, _ = store.read()
-            if elapsed_seconds(current.get("last_attempt", "")) >= interval:
-                current, _ = refresh(store, "Automatic", interval, verify=not current["verification"])
-            if current.get("last_attempt", "") != visible_stamp:
-                st.rerun()
+            state, _ = store.read()
+            if elapsed_seconds(state.get("last_attempt", "")) >= interval:
+                if any(source.get("observations") for source in state["sources"].values()):
+                    worker.submit(store, "Startup", interval, verify=not state.get("verification"))
+                else:
+                    with st.spinner("Retrieving official economic data…"):
+                        state, _ = refresh(store, "Startup", interval, verify=not state.get("verification"))
         except Timeout:
-            pass
+            st.caption("The initial source check is running in another session.")
+            state = store.read_local()
         except Exception as exc:
-            st.caption(f"Automatic refresh check could not reach storage ({type(exc).__name__}).")
-
-    update_during_session()
-    render_dashboard(st, state, store, interval=interval, demo=demo, status_message=message)
+            st.warning(f"Refresh storage is temporarily unavailable ({type(exc).__name__}).")
+            state = store.read_local()
+        st.session_state["latest-snapshot"] = state
+        st.session_state["visible-snapshot"] = state
+        st.session_state["store-polled-at"] = time.monotonic()
+    render_dashboard(st, st.session_state["visible-snapshot"], store, worker, interval=interval, demo=demo)
 
 
 # Executable software checks and headless commands
@@ -2382,7 +3053,7 @@ def self_test() -> bool:
             self.assertEqual(len(result), 1)
             self.assertAlmostEqual(result[0].value, 8)
             self.assertEqual(result[0].original_value, 116.64)
-            self.assertEqual(len(chart_segments(levels[:2], "Quarterly")), 2)
+            self.assertEqual(len(chart_segments([native_reading("gdp", point) for point in levels[:2]], "Quarterly")), 2)
 
         def test_cpi_yoy_and_missing_periods(self) -> None:
             levels = [fixture("cpi", date(2023, 12, 31), 100, methodology="2024"),
@@ -2393,13 +3064,14 @@ def self_test() -> bool:
             self.assertEqual([point.date for point in result], ["2024-12-31"])
             self.assertAlmostEqual(result[0].value, 5)
             gaps = [levels[0], replace(levels[1], date="2024-02-29")]
-            self.assertEqual(len(chart_segments(gaps, "Monthly")), 2)
+            self.assertEqual(len(chart_segments([native_reading("cpi", point) for point in gaps], "Monthly")), 2)
 
         def test_exchange_rate_quotation_and_month_end(self) -> None:
             points = [fixture("fx", date(2023, 1, 30), 80), fixture("fx", date(2023, 1, 31), 81),
                       fixture("fx", date(2023, 2, 27), 82)]
-            selected = latest_in_month(points, date(2023, 2, 28))
-            self.assertEqual([point.date for point in selected], ["2023-01-31", "2023-02-27"])
+            selected = window_points("fx", points, Window(date(2022, 11, 1), date(2023, 2, 28), date(2025, 3, 1)))
+            self.assertEqual([reading.observation.date for reading in selected.readings], ["2023-01-31", "2023-02-27"])
+            self.assertIn("1 INR per USD higher than Jan 2023", compare_readings(selected))
             self.assertLess(1 / points[-1].value, 1 / points[0].value)
             self.assertIn("depreciation", INDICATORS["fx"].note)
             self.assertIsNone(numeric("ND"))  # H.10 marks non-observation days this way.
@@ -2437,7 +3109,7 @@ def self_test() -> bool:
                                                 "data for 2022-23 are Budget Estimates."]]
             points = fiscal_points(rows, Document("https://test.invalid", b""), "2022-07-20")
             self.assertEqual([p.status for p in points], ["Actual", "Revised estimate", "Budget estimate"])
-            self.assertEqual(latest_point("fiscal", points), points[0])
+            self.assertEqual(latest_point("fiscal", [native_reading("fiscal", point) for point in points]).observation, points[0])
             self.assertGreater(points[0].value, 0)
 
         def test_ppac_fiscal_columns_and_incomplete_month(self) -> None:
@@ -2503,6 +3175,9 @@ def self_test() -> bool:
                 self.assertEqual(event["status"], "Partial")
                 self.assertEqual(event["succeeded"], ["gdp"])
                 self.assertEqual(event["sources"][1]["outcome"], "Data unavailable")
+                summary = refresh_summary(first["events"])
+                self.assertEqual((len(summary), summary[0]["Updated or revised"], summary[0]["Failed"]), (1, 1, 1))
+                self.assertEqual([row["refresh_id"] for row in refresh_log_rows(first["events"])], [event["refresh_id"]] * 2)
                 stamp = first["sources"]["gdp"]["last_success"]
                 second, event = refresh(store, "Automatic", 0, adapters={"gdp": failed})
                 self.assertEqual(second["sources"]["gdp"]["last_success"], stamp)
@@ -2537,56 +3212,250 @@ def self_test() -> bool:
                         finished.set()
                     self.assertEqual(job.result(timeout=5)[1]["succeeded"], ["gdp"])
 
+        def test_reference_retry_and_cached_comparison_are_separate(self) -> None:
+            with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"INDIA_MACRO_S3_BUCKET": ""}):
+                store = Store(Path(directory))
+                state = empty_state()
+                reference = REFERENCES["gdp"]
+                point = fixture("gdp", date.fromisoformat(reference.period), 7.1)
+                state["sources"]["gdp"] = {"observations": [asdict(point)]}
+                store.write_local(state)
+                reference = replace(reference, parse=lambda document: float(document.content))
+                with patch.dict(REFERENCES, {"gdp": reference}, clear=True):
+                    with patch.object(HTTP, "get", side_effect=SourceError("Test reference outage")):
+                        failed = run_reference_checks(store)["verification"][0]
+                    self.assertEqual(failed["result"], "Not verified")
+                    self.assertIn("Rerun reference checks", reference_status(failed)[1])
+                    with patch.object(HTTP, "get", return_value=Document(reference.url, b"7.1")):
+                        state = run_reference_checks(store)
+                    passed = state["verification"][0]
+                    self.assertEqual(passed["result"], "Pass")
+                    self.assertGreater(passed["checked_at"], failed["checked_at"])
+                    recheck = compare_references(state, [passed])[0]
+                    self.assertEqual(recheck["checked_at"], passed["checked_at"])
+                    self.assertGreater(recheck["compared_at"], passed["compared_at"])
+
         def test_plotted_data_changes_after_refresh(self) -> None:
             begin, end = date(2022, 4, 1), date(2024, 5, 1)
-            first = chart("gdp", gdp_fixture(6.0), begin, end, "Quarterly")
-            second = chart("gdp", gdp_fixture(8.0), begin, end, "Quarterly")
+            window = Window(begin, end, end)
+            first = chart(window_points("gdp", gdp_fixture(6.0), window), "detail", detail=True)
+            second = chart(window_points("gdp", gdp_fixture(8.0), window), "detail", detail=True)
+            self.assertEqual(first.layout.uirevision, second.layout.uirevision)
             self.assertEqual(first.data[0].y[-1], 6.0)
             self.assertEqual(second.data[0].y[-1], 8.0)
 
+    class DisplayTests(unittest.TestCase):
+        def test_historical_headline_chart_comparison_and_csv_share_the_scope(self) -> None:
+            points = [fixture("gdp", date(2023, 3, 31), 3, methodology="2022-23"),
+                      fixture("gdp", date(2023, 6, 30), 5.25, methodology="2022-23"),
+                      fixture("gdp", date(2023, 9, 30), 6.5, methodology="2022-23"),
+                      fixture("gdp", date(2023, 12, 31), 8, methodology="2022-23")]
+            selection = Window(date(2023, 4, 1), date(2023, 9, 30), date(2026, 3, 1))
+            result = window_points("gdp", points, selection)
+            self.assertEqual(result.headline.observation, points[2])
+            self.assertEqual(chart(result, "overview").data[0].x, ("2023-06-30", "2023-09-30"))
+            self.assertIn("1.25 percentage points higher than Apr–Jun 2023", compare_readings(result))
+            table = data_rows(result, result.readings)
+            self.assertEqual(list(table[0])[:4], ["Period", "Value", "Unit", "Status"])
+            csv = pd.read_csv(io.StringIO(csv_text(table)))
+            self.assertEqual(csv["Value"].tolist(), [5.25, 6.5])
+            self.assertEqual(csv["Source observation date"].tolist(), ["2023-06-30", "2023-09-30"])
+            empty = window_points("gdp", points, replace(selection, end=date(2023, 4, 1)))
+            self.assertIsNone(empty.headline)
+            self.assertEqual(empty.readings, [])
+            self.assertEqual(compare_readings(empty), NO_COMPARISON)
+
+        def test_history_bounds_follow_selected_indicators(self) -> None:
+            day = date(2026, 7, 1)
+            points = {key: [] for key in ALL_KEYS}
+            points["gdp"] = [fixture("gdp", date(2016, 3, 31), 4)]
+            points["fiscal"] = [fixture("fiscal", date(1985, 3, 31), 5, status="Actual"),
+                                fixture("fiscal", date(2027, 3, 31), 4, status="Budget estimate")]
+            full = dashboard_range("All", ALL_KEYS, points, day)
+            core = dashboard_range("All", CORE_KEYS, points, day)
+            self.assertEqual((full.start, full.end), (date(1985, 3, 31), date(2027, 3, 31)))
+            self.assertEqual(core.start, date(2016, 3, 31))
+            self.assertEqual(core.start, core.end)
+
+        def test_estimate_only_fiscal_window(self) -> None:
+            points = [fixture("fiscal", date(2025, 3, 31), 5, status="Actual"),
+                      fixture("fiscal", date(2026, 3, 31), 4.5, status="Revised estimate"),
+                      fixture("fiscal", date(2027, 3, 31), 4, status="Budget estimate")]
+            result = window_points("fiscal", points, Window(date(2026, 3, 1), date(2027, 3, 31), date(2026, 11, 30)))
+            self.assertIsNone(result.headline)
+            self.assertEqual(result.latest_estimate.period, "FY 2026–27")
+            self.assertEqual(compare_readings(result), NO_COMPARISON)
+            figure = chart(result, "overview")
+            self.assertEqual(list(figure.layout.xaxis.ticktext), ["FY 2025–26", "FY 2026–27"])
+            self.assertEqual(figure.data[0].marker.pattern.shape, "/")
+            self.assertEqual(figure.layout.shapes[0].y0, 0)
+            self.assertTrue(all(row["Status"] in ESTIMATES for row in data_rows(result, result.readings)))
+
+        def test_incompatible_bases_and_notified_target_bounds(self) -> None:
+            as_of = date(2032, 6, 1)
+            for key, first, second, window, methods in (
+                ("gdp", date(2023, 3, 31), date(2023, 6, 30), Window(date(2023, 1, 1), date(2023, 6, 30), as_of),
+                 ("2011-12", "2022-23")),
+                ("cpi", date(2026, 3, 31), date(2026, 4, 30), Window(date(2026, 3, 1), date(2026, 4, 30), as_of),
+                 ("2024 (official linked back series)", "2024")),
+            ):
+                points = [fixture(key, first, 4, methodology=methods[0]), fixture(key, second, 5, methodology=methods[1])]
+                result = window_points(key, points, window)
+                self.assertEqual(compare_readings(result), NO_COMPARISON)
+                self.assertEqual(len(chart(result, "overview").data), 2)
+            periods = target_periods(Window(date(2031, 3, 29), date(2031, 4, 7), as_of))
+            self.assertEqual((periods[0][0], periods[0][1]), (date(2031, 3, 29), date(2031, 4, 1)))
+            self.assertEqual(target_periods(Window(date(2031, 4, 1), date(2032, 6, 1), as_of)), [])
+            self.assertEqual(target_periods(Window(date(2016, 1, 1), date(2016, 8, 4), as_of)), [])
+
+        def test_monthly_last_available_uses_dates_inside_window(self) -> None:
+            selection = Window(date(2020, 1, 15), date(2023, 6, 23), date(2026, 11, 30))
+            for key in ("fx", "reserves"):
+                points = [fixture(key, date(2020, 1, 10), 2), fixture(key, date(2020, 1, 30), 3),
+                          fixture(key, date(2023, 5, 29), 4), fixture(key, date(2023, 6, 20), 5),
+                          fixture(key, date(2023, 6, 28), 6)]
+                result = window_points(key, points, selection)
+                self.assertEqual(result.frequency, MONTHLY_SAMPLE)
+                self.assertEqual([reading.observation for reading in result.readings], points[1:4])
+                self.assertTrue(result.readings[0].partial)
+                self.assertFalse(result.readings[1].partial)
+                self.assertEqual(result.headline.period, "Jun 2023")
+                self.assertEqual(result.headline.partial, "Partial month through Jun 20, 2023")
+                self.assertEqual(compare_readings(result), NO_COMPARISON)
+                self.assertEqual(data_rows(result, result.readings)[-1]["Source observation date"], "2023-06-20")
+                self.assertIn("2023-06-20", chart(result, "overview").data[-1].x)
+
+        def test_effective_repo_dates_and_carry_are_separate(self) -> None:
+            points = [fixture("repo", date(2024, 1, day), value) for day, value in [(4, 6), (5, 6), (8, 6), (9, 6.25), (10, 6.25)]]
+            selection = Window(date(2024, 1, 6), date(2024, 1, 11), date(2026, 1, 1))
+            result = window_points("repo", points, selection)
+            self.assertEqual(result.carrying[0].day, selection.start)
+            self.assertEqual(result.carrying[0].observation.date, "2024-01-04")
+            self.assertEqual(result.headline.observation, points[-1])
+            figure = chart(result, "overview")
+            self.assertEqual(figure.data[0].line.shape, "hv")
+            self.assertEqual(figure.data[0].x, ("2024-01-06", "2024-01-08", "2024-01-09", "2024-01-10"))
+            self.assertIn("25 basis points higher than Jan 8, 2024", compare_readings(result))
+            self.assertNotIn("2024-01-06", [row["Source observation date"] for row in data_rows(result, result.readings)])
+            gap = window_points("repo", points, replace(selection, end=date(2024, 1, 7)))
+            self.assertIsNone(gap.headline)
+            self.assertEqual(len(gap.carrying), 2)
+            out = window_points("repo", points, replace(selection, start=date(2024, 1, 11)))
+            self.assertFalse(out.carrying)
+
+        def test_oil_month_to_date_and_cab_signs(self) -> None:
+            selection = Window(date(2023, 2, 18), date(2023, 6, 30), date(2023, 6, 30))
+            oil = [fixture("oil", date(2023, 2, 28), 60, status="Completed month"),
+                   fixture("oil", date(2023, 3, 17), 66, status="Month to date")]
+            result = window_points("oil", oil, selection)
+            self.assertEqual(result.headline.partial, "Month to date through Mar 17, 2023")
+            self.assertFalse(result.readings[0].partial)
+            self.assertEqual(compare_readings(result), NO_COMPARISON)
+            self.assertEqual(chart(result, "overview").data[-1].marker.symbol, "diamond-open")
+            cab = [fixture("cab", date(2023, 3, 31), 1, status="Preliminary"),
+                   fixture("cab", date(2023, 6, 30), -2, status="Preliminary")]
+            result = window_points("cab", cab, selection)
+            self.assertEqual([(trace.name, trace.y[0]) for trace in chart(result, "overview").data],
+                             [("Surplus", 1), ("Deficit", -2)])
+            self.assertIn("3 percentage points lower than Jan–Mar 2023", compare_readings(result))
+
+        def test_paused_snapshot_retains_source_and_reference_timestamps(self) -> None:
+            from types import SimpleNamespace
+
+            state = empty_state()
+            state["last_attempt"] = "2026-11-24T09:00:00+00:00"
+            st = SimpleNamespace(session_state={"latest-snapshot": state, "visible-snapshot": state,
+                                                "pause-snapshots": True})
+            newer = {**state, "last_attempt": "2026-11-25T09:00:00+00:00"}
+            self.assertFalse(observe_snapshot(st, newer))
+            self.assertEqual(st.session_state["visible-snapshot"], state)
+            self.assertEqual(st.session_state["latest-snapshot"], newer)
+            st.session_state["pause-snapshots"] = False
+            verified = {**newer, "verification": [{"compared_at": "2026-11-25T10:00:00+00:00"}]}
+            self.assertTrue(observe_snapshot(st, verified))
+            self.assertEqual(st.session_state["visible-snapshot"], verified)
+
     class UITests(unittest.TestCase):
-        def test_dashboard_views_filters_and_audit(self) -> None:
+        def test_dashboard_scopes_quizzes_and_navigation_without_network(self) -> None:
             import sys
+            import streamlit as st
             from streamlit.testing.v1 import AppTest
 
-            with tempfile.TemporaryDirectory() as directory, patch.object(sys, "argv", [str(__file__)]):
-                with patch.dict(os.environ, {"INDIA_MACRO_CACHE_DIR": directory, "INDIA_MACRO_DEMO": "",
-                                             "INDIA_MACRO_S3_BUCKET": ""}):
-                    store = make_store()
-                    state = empty_state()
-                    state["last_attempt"] = now().isoformat()
-                    for key in INDICATORS:
-                        points = [fixture(key, today() - timedelta(days=75), 6.0)]
-                        state["sources"][key] = {"observations": [asdict(point) for point in points],
-                                                 "outcome": "Updated", "last_success": state["last_attempt"]}
-                    state["sources"]["fx"]["error"] = "Test source outage"
-                    store.write_local(state)
-                    at = AppTest.from_file(str(__file__), default_timeout=20).run()
-                    self.assertFalse(at.exception)
-                    self.assertEqual(at.radio(key="dashboard-view").value, "All 8 indicators")
-                    self.assertTrue(any("central government fiscal deficit and Indian basket crude oil" in note.value
-                                        for note in at.caption))
-                    self.assertEqual(len(at.get("plotly_chart")), 8)
-                    self.assertTrue(any("Cached data" in element.proto.body for element in at.get("html")))
-                    self.assertEqual(len(at.get("download_button")), 1)
-                    at.radio(key="dashboard-view").set_value("6 core indicators").run()
-                    self.assertFalse(at.exception)
-                    self.assertEqual(len(at.get("plotly_chart")), 6)
-                    at.radio(key="dashboard-view").set_value("All 8 indicators").run()
-                    self.assertFalse(at.exception)
-                    self.assertEqual(len(at.get("plotly_chart")), 8)
-                    at.radio(key="historical-window").set_value("1Y").run()
-                    self.assertFalse(at.exception)
-                    self.assertEqual(len(at.get("plotly_chart")), 8)
-                    at.button(key="inspect-fx").click().run()
-                    self.assertFalse(at.exception)
-                    at.toggle(key="refresh-demo").set_value(True).run()
-                    self.assertTrue(any("Refresh demonstration" in element.proto.body for element in at.get("html")))
-                    at.toggle(key="refresh-demo").set_value(False).run()
-                    self.assertFalse(any("Refresh demonstration" in element.proto.body for element in at.get("html")))
+            # AppTest simulates Streamlit without the browser or the v2 component registry.
+            with (patch.object(st.components.v2, "component") as component,
+                  tempfile.TemporaryDirectory() as directory, patch.object(sys, "argv", [str(__file__)]),
+                  patch.dict(os.environ, {"INDIA_MACRO_CACHE_DIR": directory, "INDIA_MACRO_DEMO": "",
+                                          "INDIA_MACRO_S3_BUCKET": ""}),
+                  patch.object(requests.Session, "request", side_effect=AssertionError("Unexpected network request")) as request):
+                store = make_store()
+                state = empty_state()
+                state["last_attempt"] = now().isoformat()
+                for key in INDICATORS:
+                    point = fixture(key, today() - timedelta(days=75), 6.0, status="Actual" if key == "fiscal" else "Published")
+                    state["sources"][key] = {"observations": [asdict(point)], "outcome": "Updated",
+                                              "last_success": state["last_attempt"]}
+                state["sources"]["fx"]["error"] = "Test source outage"
+                store.write_local(state)
+                at = AppTest.from_file(str(__file__), default_timeout=20).run()
+                self.assertFalse(at.exception)
+                self.assertEqual(at.radio(key="dashboard-view").value, "All 8 indicators")
+                self.assertEqual(len(at.get("plotly_chart")), 8)
+                self.assertTrue(any("<strong class=\"im-emphasis\">Cached" in item.proto.body for item in at.get("html")))
+                at.radio(key="dashboard-view").set_value("6 core indicators").run()
+                self.assertEqual(len(at.get("plotly_chart")), 6)
+                at.selectbox(key="historical-window").set_value("Custom").run()
+                prior = (today() - timedelta(days=150), today() - timedelta(days=25))
+                at.date_input(key="custom-dates").set_value(prior).run()
+                self.assertTrue(any("Latest released values for the selected period" in note.value for note in at.caption))
+                at.selectbox(key="historical-window").set_value("1Y").run()
+                at.selectbox(key="historical-window").set_value("Custom").run()
+                self.assertEqual(at.date_input(key="custom-dates").value, prior)
+                at.selectbox(key="historical-window").set_value("1Y").run()
+                at.radio(key="dashboard-page").set_value("Learn").run()
+                self.assertEqual(len(at.get("plotly_chart")), 2)
+                self.assertIsNone(at.radio(key="answer-0").value)
+                self.assertTrue(at.button(key="check-0").proto.disabled)
+                at.radio(key="answer-0").set_value(LESSONS[0].answer).run()
+                self.assertFalse(at.success)
+                self.assertFalse(at.button(key="check-0").proto.disabled)
+                at.button(key="check-0").click().run()
+                self.assertTrue(at.success[0].value.startswith("Correct."))
+                at.button(key="lesson-next").click().run()
+                self.assertTrue(any("This lesson includes central government fiscal deficit" in note.value for note in at.caption))
+                at.button(key="skip-1").click().run()
+                at.button(key="open-learn-fiscal").click().run()
+                self.assertEqual(at.session_state["selected-indicator"], "fiscal")
+                self.assertEqual(at.radio(key="dashboard-page").value, "Learn")
+                at.button(key="close-detail").click().run()
+                at.radio(key="dashboard-page").set_value("Data & sources").run()
+                self.assertFalse(at.get("plotly_chart"))
+                self.assertEqual(at.radio(key="table-scope-combined").value, CHART_ROWS)
+                at.radio(key="table-scope-combined").set_value(FULL_ROWS).run()
+                self.assertTrue(any(FULL_ROWS in item.proto.body for item in at.get("html")))
+                at.radio(key="dashboard-page").set_value("Learn").run()
+                self.assertEqual(at.session_state["lesson-step"], 1)
+                self.assertTrue(any("Check skipped" in note.value for note in at.caption))
+                at.button(key="lesson-back").click().run()
+                self.assertTrue(at.success[0].value.startswith("Correct."))
+                at.button(key="retry-0").click().run()
+                self.assertIsNone(at.radio(key="answer-0").value)
+                at.button(key="lesson-overview").click().run()
+                self.assertEqual(at.radio(key="dashboard-page").value, "Overview")
+                self.assertEqual(at.radio(key="dashboard-view").value, "6 core indicators")
+                self.assertEqual(at.selectbox(key="historical-window").value, "1Y")
+                at.button(key="open-overview-fx").click().run()
+                self.assertEqual(at.session_state["selected-indicator"], "fx")
+                at.radio(key="dashboard-page").set_value("Data & sources").run()
+                at.toggle(key="refresh-demo").set_value(True).run()
+                self.assertTrue(any("Refresh demonstration is active" in note.value for note in at.caption))
+                at.radio(key="dashboard-page").set_value("Overview").run()
+                self.assertEqual(at.session_state["selected-indicator"], "fx")
+                self.assertFalse(at.exception)
+                self.assertTrue(component.return_value.called)
+                request.assert_not_called()
 
     suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromTestCase(case)
-                               for case in (EconomicTests, ReliabilityTests, UITests))
+                               for case in (EconomicTests, DisplayTests, ReliabilityTests, UITests))
     return unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful()
 
 
@@ -2602,12 +3471,7 @@ def command_line() -> int:
     store = make_store()
     try:
         if args.verify:
-            with store.lock.acquire(timeout=0):
-                state, etag = store.read()
-                if state.get("lease"):
-                    raise SourceError("A shared source refresh is in progress")
-                state["verification"] = verify_observations(state)
-                store.write(state, etag)
+            state = run_reference_checks(store)
             print(json.dumps(state["verification"], ensure_ascii=False, indent=2))
             return 0 if all(row["result"] == "Pass" for row in state["verification"]) else 2
         state, event = refresh(store, "Scheduled / headless", NORMAL_INTERVAL, force=True, verify=True)

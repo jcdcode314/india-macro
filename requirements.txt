@@ -1,3 +1,4 @@
+# Python 3.12 target. The UI uses Streamlit 1.55 timed fragments and custom components v2.
 streamlit==1.55.0
 pandas==2.3.3
 plotly==6.5.2
