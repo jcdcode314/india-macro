@@ -180,6 +180,7 @@ STYLE = """
   .im-group.im-pair { width: 100%; justify-content: flex-start; }
   .im-group.im-companion { visibility: visible; }
   .st-key-rowone [data-testid="stHorizontalBlock"], .st-key-rowtwo [data-testid="stHorizontalBlock"] {
+    display: grid;
     grid-template-columns: repeat(2,minmax(0,1fr));
     grid-auto-flow: row !important;
   }
@@ -425,7 +426,7 @@ def anchors(document: Document) -> Iterable[tuple[str, str]]:
 
 
 def numeric(value: Any) -> float | None:
-    if value is None or normal(value).lower() in {"", ".", "-", "na", "n.a.", "nan", "n/a", "nil", "—"}:
+    if value is None or normal(value).lower() in {"", ".", "-", "na", "n.a.", "nan", "n/a", "nd", "nil", "—"}:
         return None
     cleaned = normal(value).replace(",", "")
     cleaned = re.sub(r"\s*[%*†#]+$", "", cleaned)
@@ -2387,6 +2388,7 @@ def self_test() -> bool:
             self.assertEqual([point.date for point in selected], ["2023-01-31", "2023-02-27"])
             self.assertLess(1 / points[-1].value, 1 / points[0].value)
             self.assertIn("depreciation", INDICATORS["fx"].note)
+            self.assertIsNone(numeric("ND"))  # H.10 marks non-observation days this way.
 
         def test_reserves_conversion_and_original_units(self) -> None:
             item = reserves_point(date(2024, 5, 10), 654321, "https://test.invalid", "2024-05-17")
