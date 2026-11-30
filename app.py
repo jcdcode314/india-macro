@@ -26,6 +26,7 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 START = date(2016, 1, 1)
+SOURCE_VERSION = 2
 ROOT = Path(os.environ.get("INDIA_MACRO_CACHE", str(Path.home() / ".india-macro")))
 HOURS = max(0.05, float(os.environ.get("INDIA_MACRO_REFRESH_HOURS", "24")))
 PIB = "https://www.pib.gov.in/AllRelease.aspx?lang=1&reg=1"
@@ -34,6 +35,7 @@ HANDBOOK = RBI + "/Scripts/AnnualPublications.aspx?head=Handbook+of+Statistics+o
 RBI_NEWS = RBI + "/scripts/FS_PressRelease.aspx?fn=2759"
 PPAC = "https://ppac.gov.in/prices/international-prices-of-crude-oil"
 FRED = "https://fred.stlouisfed.org"
+FED_H10_IN = "https://www.federalreserve.gov/releases/h10/hist/dat00_in.htm"
 BIS = "https://data.bis.org/topics/CBPOL/BIS,WS_CBPOL,1.0/D.IN"
 G, A, N = "#146B39", "#964B08", "#000080"
 MONTHS = list(calendar.month_name)[1:]
@@ -46,13 +48,13 @@ GROUPS = [
 ]
 # title, units, native frequency, source, source page, chart, color, digits, interpretation
 META = {
-    "gdp": ("Real GDP growth", "YoY %", "Quarterly", "MoSPI / RBI / IMF", "https://esankhyiki.mospi.gov.in/macroindicators?product=nas", "line", G, 1, "Real output growth at constant prices; distinguish base-year vintages."),
-    "cpi": ("Headline CPI inflation", "YoY %", "Monthly", "MoSPI / RBI / OECD", "https://esankhyiki.mospi.gov.in/macroindicators?product=cpi", "line", A, 2, "All-India combined consumer prices; not food or wholesale inflation."),
+    "gdp": ("Real GDP growth", "YoY %", "Quarterly", "MoSPI / RBI", "https://esankhyiki.mospi.gov.in/macroindicators?product=nas", "line", G, 1, "Real output growth at constant prices; distinguish base-year vintages."),
+    "cpi": ("Headline CPI inflation", "YoY %", "Monthly", "MoSPI / RBI", "https://esankhyiki.mospi.gov.in/macroindicators?product=cpi", "line", A, 2, "All-India combined consumer prices; not food or wholesale inflation."),
     "repo": ("RBI policy repo rate", "Annual %", "Daily", "RBI / BIS", BIS, "step", N, 2, "Discrete monetary policy changes; not commercial lending rates."),
     "fiscal": ("Central government fiscal deficit", "% of GDP", "Annual (FY)", "RBI / Union Budget", HANDBOOK, "bar", N, 2, "Positive values are deficits. Estimates are not actual outcomes."),
     "oil": ("Indian basket crude oil", "USD/barrel", "Monthly", "PPAC", PPAC, "line", A, 2, "Exposure to imported energy prices; current month may be incomplete."),
     "ca": ("Current account balance", "% of GDP", "Quarterly", "RBI", "https://data.rbi.org.in/", "bar", A, 2, "Surplus positive, deficit negative; includes goods, services and income."),
-    "fx": ("Nominal INR per USD", "INR per USD", "Daily", "Federal Reserve / FRED", FRED + "/series/DEXINUS", "line", N, 2, "A rising rate means rupee depreciation; a falling rate means appreciation."),
+    "fx": ("Nominal INR per USD", "INR per USD", "Daily", "Federal Reserve H.10", FED_H10_IN, "line", N, 2, "A rising rate means rupee depreciation; a falling rate means appreciation."),
     "reserves": ("Total foreign exchange reserves", "USD billions", "Weekly", "RBI", "https://data.rbi.org.in/", "line", G, 3, "Total including gold, SDRs and IMF reserve position; valuation effects matter."),
 }
 # Independently inspected publication references, never used as observations or fallback.
@@ -231,21 +233,44 @@ def gdp_release(url):
     return [row("gdp", fy_quarter(fy,q), v, url, "MoSPI via PIB", "quarterly GDP release",
                 release_date(doc), base, "Published estimate", "Published real GDP YoY")]
 
+def gdp_handbook(url, base):
+    doc = soup(url)
+    title = clean(doc.get_text(" ", strip=True))
+    if not re.search(r"Gross Domestic Product.*?At Constant Prices", title, re.I) or base not in title:
+        raise ValueError("RBI quarterly real GDP table or base year not recognized")
+    unit = "INR crore" if "Crore" in title else "INR billion" if "Billion" in title else None
+    if unit is None:
+        raise ValueError("RBI GDP units not recognized")
+    periods, data = [], {}
+    for cells in grid_rows(doc):
+        if "Item / Year" in cells[0]:
+            years = [fy_start(y) for y in cells[1:] if re.fullmatch(r"\d{4}[-–]\d{2}", y)]
+            used = {}
+            periods = []
+            for year in years:
+                used[year] = used.get(year, 0) + 1
+                periods.append(fy_quarter(year, used[year]))
+        if re.fullmatch(r"(?:9\.\s*)?(?:Gross Domestic Product|GDP at market prices)",
+                        cells[0], re.I) and len(cells) == len(periods)+1:
+            data.update({d:number(v) for d,v in zip(periods,cells[1:]) if number(v) is not None})
+    if not data:
+        raise ValueError("No RBI real GDP observations")
+    levels = pd.Series(list(data.values()), index=pd.to_datetime(list(data))).sort_index()
+    pub = release_date(doc)
+    return [row("gdp", d, growth, url, "MoSPI / NSO via RBI Handbook",
+                "Quarterly constant-price GDP", pub, base, "Published estimate",
+                "100 × (real GDP / same quarter prior year − 1); same publication and base",
+                original=level, original_units=unit) for d,level,growth in yoy(levels)]
+
 def fetch_gdp():
     parts, warnings = [], []
-    # IMF IFS is NSA, in millions of domestic currency. Exclude the uncertain
-    # boundary between the old series and the new 2022-23 level series.
-    try:
-        s = fred("NGDPRNSAXDCINQ")
-        for seg, data in [("IFS historical; base not specified", s[s.index < "2022-04-01"]),
-                          ("2022-23", s[s.index >= "2022-04-01"])]:
-            rr = [row("gdp", d, v, FRED + "/series/NGDPRNSAXDCINQ", "IMF IFS via FRED",
-                      "NGDPRNSAXDCINQ", base=seg, transform="100 × (real GDP / same quarter prior year − 1)",
-                      original=x, original_units="Millions INR") for d,x,v in yoy(data)]
-            parts.append(rr)
-        # Any base-year boundary remains explicit in the plotted methodology.
-    except Exception as e:
-        warnings.append("IMF GDP: " + str(e))
+    for id_, base in (("18626", "2011-12"), ("21966", "2011-12"),
+                      ("23331", "2011-12"), ("23983", "2022-23")):
+        u = RBI + "/Scripts/PublicationsView.aspx?id=" + id_
+        try:
+            parts.append(gdp_handbook(u, base))
+        except Exception as e:
+            warnings.append("RBI GDP table " + id_ + ": " + str(e))
     urls = discover(PIB, lambda t: "quarterly estimates of gross domestic product" in t,
                     (BENCH["gdp"][3],))
     official = []
@@ -314,17 +339,10 @@ def cpi_release(url):
 
 def fetch_cpi():
     parts, warnings = [], []
-    try:
-        code = "CPALTT01INM659N"
-        parts.append([row("cpi", month_end(d.year, d.month), v, FRED + "/series/" + code,
-                          "OECD via FRED", code, base="2012-era; OECD harmonized reporting",
-                          transform="Published CPI YoY, not seasonally adjusted")
-                      for d, v in fred(code).items() if d.date() < date(2026, 1, 1)])
-    except Exception as e:
-        warnings.append("OECD CPI history: " + str(e))
     u = handbook_link(lambda t: "consumer price index - annual variation" in t,
                       RBI + "/Scripts/PublicationsView.aspx?id=24068")
-    for url in (RBI + "/scripts/PublicationsView.aspx?id=23416", u):
+    for url in (RBI + "/Scripts/PublicationsView.aspx?id=22712",
+                RBI + "/scripts/PublicationsView.aspx?id=23416", u):
         try:
             parts.append(cpi_handbook(url))
         except Exception as e:
@@ -535,9 +553,28 @@ def fetch_ca():
     return combine(*parts), warnings
 
 def fetch_fx():
-    s = fred("DEXINUS")
-    return [row("fx",d.date(),v,FRED+"/series/DEXINUS","Federal Reserve H.10 via FRED",
-                "DEXINUS",transform="Native daily INR per USD") for d,v in s.items()], []
+    try:
+        doc = soup(FED_H10_IN)
+        title = clean(doc.get_text(" ", strip=True))
+        if not re.search(r"INDIA.{0,25}RUPEE", title, re.I) or not re.search(r"per\s+U\.?S\.?\s+dollar", title, re.I):
+            raise ValueError("Federal Reserve Board country or quote convention not recognized")
+        out = []
+        for cells in grid_rows(doc):
+            if len(cells) != 2 or not re.fullmatch(r"\d{1,2}-[A-Z]{3}-\d{2}", cells[0]):
+                continue
+            v = number(cells[1])
+            d = datetime.strptime(cells[0], "%d-%b-%y").date()
+            if v is not None and d >= START:
+                out.append(row("fx", d, v, FED_H10_IN, "Federal Reserve Board H.10",
+                               "DEXINUS", transform="Native daily INR per USD"))
+        if not out:
+            raise ValueError("No Board H.10 daily observations")
+        return out, []
+    except Exception as e:
+        s = fred("DEXINUS")
+        return [row("fx",d.date(),v,FRED+"/series/DEXINUS","Federal Reserve H.10 via FRED",
+                    "DEXINUS",transform="Native daily INR per USD") for d,v in s.items()], [
+                    "Board H.10 direct feed failed; retrieved the same series through FRED: " + str(e)]
 
 def reserves_history():
     url = handbook_link(lambda t: "foreign exchange reserves - weekly" in t,
@@ -644,7 +681,7 @@ def atomic(path,payload):
 
 def due(state):
     t=state.get("last_attempt")
-    return not t or (datetime.now(timezone.utc)-datetime.fromisoformat(t)).total_seconds()>=HOURS*3600
+    return state.get("source_version") != SOURCE_VERSION or not t or (datetime.now(timezone.utc)-datetime.fromisoformat(t)).total_seconds()>=HOURS*3600
 
 def refresh_one(k,force=False,adapter=None):
     ROOT.mkdir(parents=True,exist_ok=True)
@@ -654,6 +691,7 @@ def refresh_one(k,force=False,adapter=None):
             return False,old
         state=dict(old)
         state["last_attempt"]=now()
+        state["source_version"]=SOURCE_VERSION
         try:
             rows,warnings=(adapter or ADAPTERS[k])()
             fresh=validate(k,rows)

@@ -13,7 +13,7 @@ python app.py --self-test
 python app.py --refresh
 python -m streamlit run app.py
 ```
-On Streamlit Community Cloud choose this repository, main branch, app.py and Python 3.12 in advanced settings. No API key is required for the configured public sources.
+On Streamlit Community Cloud choose this repository, main branch, app.py and Python 3.12 in advanced settings. No API key is required for the configured public sources. The existing deployment runs Python 3.14; the requirements select a compatible pandas wheel there and keep the separately tested Python 3.12 dependency set unchanged.
 
 The **Core** view shows six indicators. Choose **Expanded** to add fiscal deficit and crude oil. Both views use the same refresh and verification pipeline.
 
@@ -21,13 +21,13 @@ The **Core** view shows six indicators. Choose **Expanded** to add fiscal defici
 
 | Indicator | Frequency / units | Retrieval and interpretation |
 |---|---|---|
-| Real GDP growth | Quarterly, YoY % | MoSPI PIB releases and IMF constant-price non-seasonally-adjusted GDP via FRED; same-period prior-year growth, methodology segments |
-| CPI inflation | Monthly, YoY % | RBI handbook and MoSPI releases for national headline CPI; OECD via FRED for earlier monthly coverage |
+| Real GDP growth | Quarterly, YoY % | MoSPI PIB releases and RBI Handbook constant-price quarterly tables; same-period prior-year calculations within each table and base-year vintage |
+| CPI inflation | Monthly, YoY % | RBI Handbook archives and MoSPI releases for national headline CPI |
 | Repo rate | Daily, annual % | BIS WS_CBPOL D.IN; RBI policy rate, step chart |
 | Fiscal deficit | Annual fiscal year, % GDP | RBI handbook central government fiscal indicators; positive deficit, actual/provisional distinguished from estimates |
 | Indian basket crude | Monthly USD/barrel | PPAC public current-table feed and Ministry of Petroleum table IV.4 for historical coverage; April–March mapping, incomplete months distinguished |
 | Current account | Quarterly, % GDP | RBI releases and historical balance of payments / nominal GDP tables; surplus positive |
-| INR per USD | Daily, INR/USD | Federal Reserve H.10 via FRED DEXINUS; last observed business day of completed month for default chart |
+| INR per USD | Daily, INR/USD | Federal Reserve Board H.10 direct, with FRED DEXINUS as a backup; last observed business day of completed month for default chart |
 | Total FX reserves | Weekly, USD billions | RBI handbook and weekly statistical supplements; USD millions divided by 1,000 |
 
 The application attempts official-source discovery and uses reference publication URLs when necessary. Historical coverage varies by series. The oil chart leaves a gap between the official archive and current table, and CPI/GDP methodology changes are labeled. No synthetic production observations are included. Source reports supplied for the assignment inform indicator selection; they are not bundled or used as feeds.
