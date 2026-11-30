@@ -96,6 +96,7 @@ STYLE = """
 .st-key-dashboard, .st-key-overview, .st-key-controls {
   --gap: .40rem;
 }
+.st-key-dashboard[data-testid="stVerticalBlock"],
 .st-key-dashboard [data-testid="stVerticalBlock"] { gap: var(--gap, .40rem); }
 .im-header {
   margin: 0 -26px; padding: 10px 26px 9px;
@@ -135,7 +136,7 @@ STYLE = """
 .im-strip.demo { background: #fff8ef; border-left-color: #ff9933; }
 .im-group { display:flex; align-items:baseline; flex-wrap:wrap; gap: 2px 8px; font-weight: 680; font-size: 13px; padding: 2px 0 0; color: var(--im-ink); }
 .im-group small { font-weight: 400; }
-.im-group { height: 1.45rem; flex-wrap: nowrap; position: relative; z-index: 1; white-space: nowrap; }
+.im-group { height: 1.25rem; flex-wrap: nowrap; position: relative; z-index: 1; white-space: nowrap; }
 .im-group.im-pair { width: calc(200% + 10px); justify-content: space-between; }
 .im-group.im-companion { visibility: hidden; }
 .st-key-rowone > [data-testid="stVerticalBlock"] > [data-testid="stHorizontalBlock"],
@@ -149,6 +150,7 @@ STYLE = """
   background: var(--im-paper); border: 1px solid var(--im-border); border-radius: 8px;
   padding: 7px 10px 4px; box-shadow: 0 1px 1px #17243b06;
 }
+.st-key-overview [class*="st-key-card-"][data-testid="stVerticalBlock"],
 .st-key-overview [class*="st-key-card-"] [data-testid="stVerticalBlock"] { gap: .13rem; }
 .im-tile h3 { font-size: 14px; font-weight: 700; margin: 0 0 2px; padding: 0; color: var(--im-ink); }
 .im-tile .im-figure {
@@ -167,7 +169,7 @@ STYLE = """
 .im-foot .attention { color: #864302; }
 .im-tile [role="status"] { margin-left: 5px; color: var(--im-muted); font-size: 11px; }
 .im-missing-window {
-  display: grid; place-items: center; text-align: center; height: 119px;
+  display: grid; place-items: center; text-align: center; height: 113px;
   color: var(--im-muted); font-size: 12px; margin: 0;
 }
 .st-key-overview button { min-height: 1.45rem; padding: .05rem .4rem; }
@@ -1989,7 +1991,7 @@ def chart(key: str, points: list[Observation], start: date, end: date, frequency
     space = max((hi - lo) * .10, abs(hi) * .006, .02)
     legend = detail and len({p.methodology for p in points if p.methodology}) > 1
     fig.update_layout(
-        height=350 if detail else 129, autosize=True, margin={"l": 30, "r": 7, "t": 8, "b": 25},
+        height=350 if detail else 113, autosize=True, margin={"l": 30, "r": 7, "t": 8, "b": 25},
         paper_bgcolor=PAPER, plot_bgcolor=PAPER, showlegend=legend,
         legend={"orientation": "h", "x": 0, "y": 1.12},
         font={"family": "Inter, system-ui, sans-serif", "size": 12 if detail else 10, "color": MUTED},
@@ -2281,7 +2283,10 @@ def render_dashboard(st: Any, state: dict, store: Store, *, interval: int, demo:
         if selected:
             inspect_indicator(st, selected, state, begin, end)
         provenance(st, state)
-        st.toggle("Automatic refresh demonstration", key="refresh-demo",
+        def store_demo_preference() -> None:
+            st.session_state["demonstration-enabled"] = st.session_state["refresh-demo"]
+
+        st.toggle("Automatic refresh demonstration", value=demo, key="refresh-demo", on_change=store_demo_preference,
                   help="Temporarily use the configured demonstration interval. Turn it off after collecting evidence.")
 
 
@@ -2297,11 +2302,10 @@ def streamlit_app() -> None:
     except (ValueError, TypeError, OverflowError):
         legacy_seconds = NORMAL_INTERVAL
     interval = interval_setting("INDIA_MACRO_REFRESH_SECONDS", legacy_seconds, MIN_DEMO_INTERVAL)
-    demo = st.session_state.get("refresh-demo", str(setting("INDIA_MACRO_DEMO", "")).lower() in {"1", "true"})
+    default_demo = str(setting("INDIA_MACRO_DEMO", "")).lower() in {"1", "true"}
+    demo = st.session_state.get("demonstration-enabled", default_demo)
     if demo:
         interval = interval_setting("INDIA_MACRO_DEMO_SECONDS", MIN_DEMO_INTERVAL, MIN_DEMO_INTERVAL)
-    if "refresh-demo" not in st.session_state:
-        st.session_state["refresh-demo"] = demo
     message = ""
     try:
         state, _ = store.read()
@@ -2560,6 +2564,10 @@ def self_test() -> bool:
                     self.assertEqual(len(at.get("plotly_chart")), 8)
                     at.button(key="inspect-fx").click().run()
                     self.assertFalse(at.exception)
+                    at.toggle(key="refresh-demo").set_value(True).run()
+                    self.assertTrue(any("Refresh demonstration" in element.proto.body for element in at.get("html")))
+                    at.toggle(key="refresh-demo").set_value(False).run()
+                    self.assertFalse(any("Refresh demonstration" in element.proto.body for element in at.get("html")))
 
     suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromTestCase(case)
                                for case in (EconomicTests, ReliabilityTests, UITests))

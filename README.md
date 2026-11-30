@@ -23,6 +23,8 @@ The five-year window is the default. Choose 1Y, 3Y, 5Y, 10Y, All or Custom for t
 
 ## Run locally
 
+The repository tracks three files. `app.py` contains the indicator registry, source parsers, validation, cache and refresh orchestration, Streamlit interface and executable self-tests. `requirements.txt` pins the Python packages. This README documents the workflow and evidence.
+
 Install Python 3.12 and run the following commands. Create the virtual environment alongside the repository.
 
 ```sh
@@ -105,7 +107,7 @@ The November 29, 2026 development session used primary statistical publications 
 
 ### Software and source coverage
 
-Python 3.12.14 installed the pinned requirements and passed compilation, dependency checks and all 17 self-tests. The same 17 self-tests passed under Python 3.14.10. The local browser verified the desktop, 768-pixel tablet and 390-pixel mobile layouts, including the transition to two and one chart columns. The app downloaded the 568-row reserves CSV and the recorded refresh CSV. The clean headless run `c46c0897-a2d8-4348-a3d3-67c09323af09` completed at **05:13:12 UTC on November 30**. The source log recorded 42 GDP quarters, 130 CPI months, 2,883 dated BIS policy settings, 43 fiscal years including estimates, 92 oil readings, 42 current-account quarters, 2,720 daily FX quotes and 568 weekly reserve observations.
+Python 3.12.14 installed the pinned requirements and passed compilation, dependency checks and all 17 self-tests. The same 17 self-tests passed under Python 3.14.10. The local browser verified the 1440 × 900 desktop overview, 768-pixel tablet and 390-pixel mobile layouts. The eight panels fit on the tested desktop viewport, and the chart grid reflows to two and one columns. The app downloaded the 568-row reserves CSV and the recorded refresh CSV. The clean headless run `c46c0897-a2d8-4348-a3d3-67c09323af09` completed at **05:13:12 UTC on November 30**. The source log recorded 42 GDP quarters, 130 CPI months, 2,883 dated BIS policy settings, 43 fiscal years including estimates, 92 oil readings, 42 current-account quarters, 2,720 daily FX quotes and 568 weekly reserve observations.
 
 - Quarterly real GDP crosses the 2011–12 and 2022–23 bases. There was no compatible new-base quarterly back series in the tested NAS metadata. CPI uses MoSPI's linked history and labels the boundary to current data. The RBI fiscal KPI represents FY 2024–25 actuals in the July 2026 table. That table labels FY 2025–26 a revised estimate and FY 2026–27 a budget estimate.
 - The validated MoPNG oil table starts in April 2019. The latest November PPAC report was month-to-date, so comparisons use October’s completed-month average. The PPAC basket weights changed, including a switch to monthly imported crude weights in March 2026.
@@ -129,7 +131,7 @@ The evidence supports resilience so far, with room for that assessment to change
 | Local baseline after headless retrieval | November 30, 2026, 05:13:12 UTC | The local Streamlit session rendered charts from eight genuine sources and displayed their actual reference periods. |
 | Local `Automatic` event `c2b77191-aefa-4f4c-afdf-202b009fe524` | November 30, 2026, 05:16:37 UTC | All eight adapters succeeded. The last complete refresh advanced on screen without a manual refresh. All eight datasets and latest observation dates were unchanged. |
 
-The intervening automatic event at 05:15:05 UTC recorded a PPAC HTTP 403. The dashboard retained the previous validated oil series and its last successful timestamp until the next complete run. The repository’s previous hosted release separately recorded a successful startup refresh at 05:08:53 UTC. Hosted restart behavior can differ from local behavior.
+The intervening automatic event at 05:15:05 UTC recorded a PPAC HTTP 403. The dashboard retained the previous validated oil series and its last successful timestamp until the next complete run. The updated public deployment recorded automatic event `396d66b6-981b-4b21-b199-db1198e2ca07` at **05:24:13 UTC on November 30**. It refreshed all eight sources after demonstration mode was enabled and recorded all eight independent checks as Pass. The hosted export confirms the latest observation dates were unchanged. Seven series were unchanged, and the Federal Reserve series refreshed successfully after a source-format fix. The repository’s prior hosted release separately recorded a startup refresh at 05:08:53 UTC.
 
 ### Assignment checklist
 
@@ -139,8 +141,8 @@ The intervening automatic event at 05:15:05 UTC recorded a PPAC HTTP 403. The da
 | Indicator scope | Six default indicators and eight in the expanded view. Both views use all eight live adapters. |
 | Sources and definitions | Official source links, units, frequencies, latest observation dates and transformations are available in the cards, inspector and exports. |
 | Historical sample and interpretation | Five-year default, custom date range and longer windows. Methodology breaks, incomplete periods, estimates and release lags are disclosed. |
-| Automatic retrieval | Passed a real local timed refresh. The headless command and instructions support a separate scheduler. |
-| Independent checks | All eight comparisons passed in the local verification log. |
+| Automatic retrieval | Passed real local and hosted automatic refreshes. The headless command and instructions support a separate scheduler. |
+| Independent checks | All eight comparisons passed in the local and hosted verification exports. |
 | Refresh evidence | Record the timed event from the dashboard's download or attach the local evidence above with its environment identified. |
 | Dashboard and prompt | Submit the dashboard URL, repository and original development prompt. Capture a clean dashboard screenshot after the demonstration toggle is off. |
 | Interpretation and AI use | The draft memo above is under 500 words. Review it against the actual observations and tailor it to the submission. |
