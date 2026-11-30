@@ -177,6 +177,15 @@ STYLE = """
 .st-key-dashboard :is(button,a,input):focus-visible {
   outline: 2px solid #283593; outline-offset: 2px;
 }
+.st-key-indicator-selector [data-testid="stCaptionContainer"] p {
+  color: var(--im-muted); font-size: .8125rem; line-height: 1.35;
+}
+@media (min-width: 1200px) {
+  .st-key-indicator-selector[data-testid="stVerticalBlock"] {
+    display: grid; grid-template-columns: max-content minmax(0,1fr);
+    align-items: end; column-gap: .85rem;
+  }
+}
 @media (max-width: 1020px) {
   .im-group { height: auto; min-height: 2.4rem; flex-wrap: wrap; white-space: normal; }
   .im-group.im-pair { width: 100%; justify-content: flex-start; }
@@ -2233,9 +2242,10 @@ def render_dashboard(st: Any, state: dict, store: Store, *, interval: int, demo:
             st.warning(status_message)
         with st.container(key="controls"):
             first, second, third = st.columns([1.4, 1.2, .52], gap="small")
-            with first:
-                expanded = st.radio("Dashboard view", ("Expanded · 8 indicators", "Core · 6 indicators"),
-                                    horizontal=True, key="dashboard-view") == "Expanded · 8 indicators"
+            with first, st.container(key="indicator-selector"):
+                expanded = st.radio("Indicators to show", ("All 8 indicators", "6 core indicators"),
+                                    horizontal=True, key="dashboard-view") == "All 8 indicators"
+                st.caption("The full view adds the central government fiscal deficit and Indian basket crude oil price.")
             with second:
                 window = st.radio("Chart window", WINDOWS, index=2, horizontal=True, key="historical-window")
             with third:
@@ -2553,14 +2563,16 @@ def self_test() -> bool:
                     store.write_local(state)
                     at = AppTest.from_file(str(__file__), default_timeout=20).run()
                     self.assertFalse(at.exception)
-                    self.assertEqual(at.radio(key="dashboard-view").value, "Expanded · 8 indicators")
+                    self.assertEqual(at.radio(key="dashboard-view").value, "All 8 indicators")
+                    self.assertTrue(any("central government fiscal deficit and Indian basket crude oil" in note.value
+                                        for note in at.caption))
                     self.assertEqual(len(at.get("plotly_chart")), 8)
                     self.assertTrue(any("Cached data" in element.proto.body for element in at.get("html")))
                     self.assertEqual(len(at.get("download_button")), 1)
-                    at.radio(key="dashboard-view").set_value("Core · 6 indicators").run()
+                    at.radio(key="dashboard-view").set_value("6 core indicators").run()
                     self.assertFalse(at.exception)
                     self.assertEqual(len(at.get("plotly_chart")), 6)
-                    at.radio(key="dashboard-view").set_value("Expanded · 8 indicators").run()
+                    at.radio(key="dashboard-view").set_value("All 8 indicators").run()
                     self.assertFalse(at.exception)
                     self.assertEqual(len(at.get("plotly_chart")), 8)
                     at.radio(key="historical-window").set_value("1Y").run()
