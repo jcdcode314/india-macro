@@ -57,7 +57,9 @@ The app includes benchmark comparisons, isolated self-tests, CSV downloads, refr
 | INR/USD | Nov 20, 2026 | 92.6700 INR per USD |
 | FX reserves | Nov 20, 2026 | 700.898 USD billion |
 
-The app's verification CSV contains the official reference URLs, units and transformations. For a deployment-specific schedule demonstration, keep the deployed app open through the next due interval without clicking **Refresh data**. In **Verification & refresh evidence**, download the log showing an `automatic session` result with an advancing success timestamp and its series details. Do not label a manual or headless result as deployed automatic evidence.
+The app's verification CSV contains the official reference URLs, units and transformations. **Hosted verification:** the public dashboard rendered all eight charts and completed its initial automatic data refresh without a button click at **2026-11-30 05:08:53 UTC**. All eight published-source comparisons passed in the hosted export. The separate local repeat test also confirmed that retrieval timestamps advance when values and observation dates do not change. The hosted app refreshes while active, not on an independently verified unattended schedule.
+
+For a deployment-specific schedule demonstration, keep the deployed app open through the next due interval without clicking **Refresh data**. In **Verification & refresh evidence**, download the log showing an `automatic session` result with an advancing success timestamp and its series details. Do not label a manual or headless result as deployed automatic evidence.
 
 ## Economic interpretation
 Energy import prices can influence inflation, external financing needs and exchange rates; monetary tightening can restrain demand and investment; reserve changes include valuation effects. These are conditional mechanisms, not established causal estimates. No investment advice or composite risk score. Historical gaps and differing base years limit comparisons.
@@ -69,8 +71,9 @@ Energy import prices can influence inflation, external financing needs and excha
 - [x] Confirm Python 3.12 installation and self-tests locally.
 - [x] Retrieve all eight live series locally and check one observation per series against the published source.
 - [x] Demonstrate a successful local headless refresh; use its log as local evidence.
-- [ ] Capture deployed automatic refresh evidence.
-- [ ] Verify deployed dashboard and responsive layout.
+- [x] Capture a deployed automatic refresh log and verification CSV.
+- [x] Verify the public deployment and eight rendered charts.
+- [ ] Check the deployed layout on mobile.
 - [ ] Submit dashboard, original prompt and verification evidence.
 - [ ] Complete interpretation memo (maximum 500 words).
 
