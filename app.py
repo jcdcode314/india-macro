@@ -2234,7 +2234,7 @@ def render_dashboard(st: Any, state: dict, store: Store, *, interval: int, demo:
         with st.container(key="controls"):
             first, second, third = st.columns([1.4, 1.2, .52], gap="small")
             with first:
-                expanded = st.radio("Dashboard view", ("Core · 6 indicators", "Expanded · 8 indicators"),
+                expanded = st.radio("Dashboard view", ("Expanded · 8 indicators", "Core · 6 indicators"),
                                     horizontal=True, key="dashboard-view") == "Expanded · 8 indicators"
             with second:
                 window = st.radio("Chart window", WINDOWS, index=2, horizontal=True, key="historical-window")
@@ -2535,7 +2535,7 @@ def self_test() -> bool:
             self.assertEqual(second.data[0].y[-1], 8.0)
 
     class UITests(unittest.TestCase):
-        def test_core_expanded_filters_and_audit(self) -> None:
+        def test_dashboard_views_filters_and_audit(self) -> None:
             import sys
             from streamlit.testing.v1 import AppTest
 
@@ -2553,9 +2553,13 @@ def self_test() -> bool:
                     store.write_local(state)
                     at = AppTest.from_file(str(__file__), default_timeout=20).run()
                     self.assertFalse(at.exception)
-                    self.assertEqual(len(at.get("plotly_chart")), 6)
+                    self.assertEqual(at.radio(key="dashboard-view").value, "Expanded · 8 indicators")
+                    self.assertEqual(len(at.get("plotly_chart")), 8)
                     self.assertTrue(any("Cached data" in element.proto.body for element in at.get("html")))
                     self.assertEqual(len(at.get("download_button")), 1)
+                    at.radio(key="dashboard-view").set_value("Core · 6 indicators").run()
+                    self.assertFalse(at.exception)
+                    self.assertEqual(len(at.get("plotly_chart")), 6)
                     at.radio(key="dashboard-view").set_value("Expanded · 8 indicators").run()
                     self.assertFalse(at.exception)
                     self.assertEqual(len(at.get("plotly_chart")), 8)

@@ -2,7 +2,7 @@
 
 **Research question.** Can India sustain its rapid economic growth as an emerging market while maintaining monetary and external financial stability amid rising import costs, geopolitical uncertainty and rupee depreciation?
 
-The dashboard tracks the interaction of real activity, prices, financing conditions and external liquidity. The **Core** view opens with six indicators. The **Expanded** view adds the central fiscal deficit and the Indian crude basket. Both views use the same eight-source refresh cycle. EIU and PRS informed the selection of energy, fiscal and external indicators. Bryan Taylor’s study informed the emerging-market context. The application retrieves observations from the public statistical sources below and runs independently of the assignment attachments.
+The dashboard tracks the interaction of real activity, prices, financing conditions and external liquidity. It opens in the **Expanded** view with all eight indicators, including the central fiscal deficit and the Indian crude basket. Choose **Core** for a six-indicator overview. Both views use the same eight-source refresh cycle. EIU and PRS informed the selection of energy, fiscal and external indicators. Bryan Taylor’s study informed the emerging-market context. The application retrieves observations from the public statistical sources below and runs independently of the assignment attachments.
 
 ## Indicators and sources
 
@@ -138,7 +138,7 @@ The intervening automatic event at 05:15:05 UTC recorded a PPAC HTTP 403. The da
 | Requirement | Status |
 | --- | --- |
 | Country and international finance question | India and the growth, price stability and external resilience question are presented at the top of the dashboard and README. |
-| Indicator scope | Six default indicators and eight in the expanded view. Both views use all eight live adapters. |
+| Indicator scope | Eight indicators by default and six in the optional Core view. Both views use all eight live adapters. |
 | Sources and definitions | Official source links, units, frequencies, latest observation dates and transformations are available in the cards, inspector and exports. |
 | Historical sample and interpretation | Five-year default, custom date range and longer windows. Methodology breaks, incomplete periods, estimates and release lags are disclosed. |
 | Automatic retrieval | Passed real local and hosted automatic refreshes. The headless command and instructions support a separate scheduler. |
