@@ -22,6 +22,7 @@ from html import escape
 from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin, urlsplit
+from zipfile import BadZipFile
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -549,7 +550,7 @@ def workbook_rows(document: Document, sheet_name: str | None = None) -> list[lis
                         if any(cell is not None for cell in row)]
             finally:
                 book.close()
-    except (ValueError, OSError, KeyError) as exc:
+    except (BadZipFile, ValueError, OSError, KeyError) as exc:
         raise SourceError("Official workbook could not be read") from exc
 
 
@@ -1117,6 +1118,11 @@ def fetch_reserves(http: HTTP, previous: list[Observation]) -> Feed:
 
 
 OIL_MONTHS = tuple(calendar.month_name[month] for month in (4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3))
+PPAC_HINDI_MONTHS = {
+    "अप्रैल": "April", "अप्रेल": "April", "मई": "May", "जून": "June", "जुलाई": "July", "अगस्त": "August",
+    "सितंबर": "September", "सितम्बर": "September", "अक्टूबर": "October", "नवंबर": "November", "नवम्बर": "November",
+    "दिसंबर": "December", "दिसम्बर": "December", "जनवरी": "January", "फरवरी": "February", "मार्च": "March",
+}
 PPAC_ARCHIVE_WORKBOOK = (PPAC + "download.php?file=reports/"
                          "1781174974_Crude_PP_1_a_InternationalPrice(C)_01.04.2026.xlsx")
 MOPNG_OIL = ("https://www.mopng.gov.in/files/TableManagements/"
@@ -1174,26 +1180,40 @@ def ppac_public_report(http: HTTP, document: Document) -> tuple[str, str, dict, 
     return url, published, row, data
 
 
+def ppac_text(value: Any) -> str:
+    # The Hindi workbook may insert joiners into otherwise identical month and series labels.
+    return normal(value).replace("\u200d", "").replace("\u200c", "")
+
+
+def ppac_pricing_cutoff(footnotes: str) -> date:
+    dated_quote = re.search(r"as on\s+(\d{1,2}[.-]\d{1,2}[.-]\d{4})\s+is\s*\$|"
+                            r"(\d{1,2}[.-]\d{1,2}[.-]\d{4})\s+को\s+क्रूड ऑयल इंडियन बास्केट\s*\$",
+                            ppac_text(footnotes), re.I)
+    if not dated_quote:
+        raise SourceError("PPAC did not report a recognizable Indian Basket pricing cutoff")
+    return parse_date(dated_quote[1] or dated_quote[2], ("%d.%m.%Y", "%d-%m-%Y"))
+
+
 def parse_ppac_workbook(document: Document, publication: str) -> list[Observation]:
     rows = workbook_rows(document, "CRUDE PRICE (CURRENT)")
-    first_rows = " ".join(normal(cell) for row in rows[:8] for cell in row)
-    if "Crude Oil FOB Price (Indian Basket)" not in first_rows or not re.search(r"\$\s*/\s*bbl", first_rows, re.I):
+    first_rows = " ".join(ppac_text(cell) for row in rows[:8] for cell in row)
+    title = r"Crude Oil FOB Price \(Indian Basket\)|कच्चे तेल की \(एफ\.ओ\.बी\) कीमत \(इंडियन बास्केट\)"
+    if not re.search(title, first_rows, re.I) or not re.search(r"\$\s*/\s*(?:bbl\b|बैरल)", first_rows, re.I):
         raise SourceError("PPAC workbook does not identify the Indian Basket in USD per barrel")
-    report_text = " ".join(normal(cell) for row in rows for cell in row)
-    match = re.search(r"as on\s+(\d{1,2}[.-]\d{1,2}[.-]\d{4})\s+is\s*\$", report_text, re.I)
-    if not match:
-        raise SourceError("PPAC workbook does not identify the latest pricing date")
-    as_of = parse_date(match[1], ("%d.%m.%Y", "%d-%m-%Y"))
+    report_text = " ".join(ppac_text(cell) for row in rows for cell in row)
+    as_of = ppac_pricing_cutoff(report_text)
     if stamp := re.search(r"Table Posted:\s*\((\d{1,2}\.\d{1,2}\.\d{4})\)", report_text, re.I):
         publication = parse_date(stamp[1], ("%d.%m.%Y",)).isoformat()
     for i, row in enumerate(rows):
-        labels = [x.strftime("%B") if isinstance(x, (date, datetime)) else normal(x).title() for x in row]
+        headers = [cell.strftime("%B") if isinstance(cell, (date, datetime)) else ppac_text(cell) for cell in row]
+        labels = [PPAC_HINDI_MONTHS.get(label, label.title()) for label in headers]
         if all(month in labels for month in OIL_MONTHS):
+            month_columns = [labels.index(month) for month in OIL_MONTHS]
             for data in rows[i + 1:i + 5]:
                 if normal(data[0]) and re.fullmatch(r"20\d\d-\d{2,4}", normal(data[0])):
-                    return ppac_fiscal_points(fiscal_year_start(data[0]),
-                                              [data[labels.index(month)] for month in OIL_MONTHS],
-                                              as_of, publication, document.url)
+                    # Excel can omit trailing cells for months that have no observations yet.
+                    prices = [data[column] if column < len(data) else None for column in month_columns]
+                    return ppac_fiscal_points(fiscal_year_start(data[0]), prices, as_of, publication, document.url)
     raise SourceError("The PPAC workbook April–March fiscal-year row was missing")
 
 
@@ -1250,12 +1270,9 @@ def fetch_oil(http: HTTP, previous: list[Observation]) -> Feed:
     except (SourceError, ValueError, OSError):
         notes.append("The PPAC workbook was unavailable. The same official public table supplied current prices.")
         footnotes = " ".join(normal(item.get("title")) for item in public_rows)
-        cutoff = re.search(r"as on\s+(\d{1,2}\.\d{1,2}\.\d{4})\s+is\s*\$", footnotes, re.I)
-        if not cutoff:
-            raise SourceError("PPAC public price table did not report its pricing cutoff")
         current = ppac_fiscal_points(fiscal_year_start(row["title"]),
                                      [row.get(month.lower()) for month in OIL_MONTHS],
-                                     parse_date(cutoff[1], ("%d.%m.%Y",)), release, PPAC_PRICE)
+                                     ppac_pricing_cutoff(footnotes), release, PPAC_PRICE)
     for point in current:
         points[point.reference_period] = point
     return Feed(list(points.values()), "PPAC public monthly Excel downloads and MoPNG's archived PPAC history.", notes)
@@ -3122,6 +3139,56 @@ def self_test() -> bool:
             self.assertEqual(data[-1].status, "Month to date")
             self.assertTrue(all(point.status == "Completed month" for point in data[:-1]))
             self.assertEqual(numeric(0), 0)
+
+        def test_ppac_hindi_and_english_workbooks_keep_the_reported_monthly_average(self) -> None:
+            from openpyxl import Workbook
+
+            formats = (
+                ("Crude Oil FOB Price (Indian Basket)", "($/bbl)", OIL_MONTHS,
+                 "Indian Basket as on 30.11.2023 is $93.89/bbl"),
+                ("कच्\u200dचे तेल की (एफ.ओ.बी) कीमत (इंडियन बास्\u200dकेट)", "($/बैरल)",
+                 tuple("अप्रेल मई जून जुलाई अगस्\u200dत सितंबर अक्\u200dटूबर नवंबर दिसंबर जनवरी फरवरी मार्च".split()),
+                 "-30.11.2023 को क्रूड ऑयल इंडियन बास्केट $93.89 /bbl है"),
+            )
+            for title, unit, months, note in formats:
+                with self.subTest(title=title), io.BytesIO() as stream:
+                    book = Workbook()
+                    sheet = book.active
+                    sheet.title = "CRUDE PRICE (CURRENT)"
+                    sheet.append([title])
+                    sheet.append([unit])
+                    sheet.append(["Year", *months])
+                    sheet.append(["2023-24", *range(75, 82), 93.275, None, None, None, None])
+                    sheet.append([note])
+                    book.save(stream)
+                    book.close()
+                    points = parse_ppac_workbook(Document("https://test.invalid/ppac.xlsx", stream.getvalue()), "2023-12-01")
+                    self.assertEqual(len(points), 8)
+                    self.assertEqual((points[-1].date, points[-1].status), ("2023-11-30", "Completed month"))
+                    self.assertEqual((points[-1].value, points[-1].publication), (93.275, "2023-12-01"))
+
+        def test_ppac_hindi_public_table_fallback_keeps_the_actual_partial_date(self) -> None:
+            from unittest.mock import Mock
+
+            report = Document(PPAC_PRICE, b'''
+                <select id="financialYear"><option selected value="2024-2025">2024-25</option></select>
+                <select id="getReportBy"><option value="1">$/bbl</option></select>
+                <input id="page_id" value="181">
+                <script>const url = "https://ppac.gov.in/test/getInternationalPricesCrudeOil";</script>
+            ''')
+            rows = [{"title": "2024-25", "file_name": PPAC + "download.php?file=reports/test.xlsx",
+                     "april": 80, "may": 83.28, "modified_date": "18-05-2024"},
+                    {"title": "-17.05.2024 को क्रूड ऑयल इंडियन बास्केट $84.89 /bbl है"}]
+            http = Mock(spec=HTTP)
+            http.get.side_effect = [SourceError("Test archive outage"), report,
+                                    Document(rows[0]["file_name"], b"<html>Workbook unavailable</html>")]
+            http.form.return_value = Document(PPAC_PRICE, json.dumps({"result": rows}).encode())
+            previous = [fixture("oil", date(2024, 3, 31), 75, status="Completed month"),
+                        fixture("oil", date(2024, 5, 16), 82, status="Month to date")]
+            feed = fetch_oil(http, previous)
+            self.assertEqual([point.date for point in feed.points], ["2024-03-31", "2024-04-30", "2024-05-17"])
+            current = feed.points[-1]
+            self.assertEqual((current.status, current.value, current.source_url), ("Month to date", 83.28, PPAC_PRICE))
 
         def test_revision_and_provisional_labels(self) -> None:
             old = gdp_fixture()
